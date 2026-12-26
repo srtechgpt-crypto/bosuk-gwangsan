@@ -9,7 +9,7 @@ import { Game, W, H, star } from './game.js';
 import { drawCave, drawCell, drawChest, drawTool, layerOf, clearCache, setSkin } from './render.js';
 import { initAudio, sfx, vibrate, setSound, setVibrate, startFileMusic, musicState, stopMusic, suspendAudio, resumeAudio } from './audio.js';
 
-export const VERSION = '1.3.0';
+export const VERSION = '1.3.1';
 
 const $ = (id) => document.getElementById(id);
 const stageEl = $('stage');
