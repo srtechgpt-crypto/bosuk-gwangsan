@@ -9,7 +9,26 @@ html, body {
 }
 #stage { position: absolute; left: 0; top: 0; width: 360px; height: 640px; font-size: 16px; overflow: hidden; }
 #cv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#bg { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* 새 단장: 화면을 덮는 어둠이 게임 밖(위아래 띠)까지 고르게 */
+#stage.newlook { overflow: visible; }
+.newlook .scr { background: rgba(20,12,6,0.3); box-shadow: 0 0 0 100vmax rgba(20,12,6,0.3); }
+.newlook #scrWho { background: rgba(20,12,6,0.62); box-shadow: 0 0 0 100vmax rgba(20,12,6,0.62); }
+.newlook .scr.dim { background: rgba(14,8,4,0.78); box-shadow: 0 0 0 100vmax rgba(14,8,4,0.78); }
+.newlook .scr.chest { background: rgba(14,8,4,0.5); box-shadow: 0 0 0 100vmax rgba(14,8,4,0.5); }
+.newlook .scr.map { background: none; box-shadow: 0 0 0 100vmax rgba(14,8,4,0.7); }
+.newlook .tag, .newlook .corner, .newlook .link { text-shadow: 0 1px 3px #000, 0 0 6px rgba(0,0,0,0.8); }
+.newlook .corner .mini { background: rgba(46,24,8,0.88); }
+.newlook #btnPause { background: rgba(46,24,8,0.92); }
 [hidden] { display: none !important; }
+/* 결과 화면 꼬마 광부(그림판 9×4) */
+.minerpic { width: 9em; height: 9em; margin: -1.5em 0 -0.6em; background: url(assets/miner1.png) 0 0 / 900% 400% no-repeat; }
+.minerpic.idle { position: absolute; width: 6em; height: 6em; margin: -4em 0 0 -3em; pointer-events: none; z-index: 1; animation: mIdle 1.2s steps(7) infinite; }
+@keyframes mIdle { from { background-position-x: 0; } to { background-position-x: 87.5%; } }
+.minerpic.win { background-position-y: 66.667%; animation: mWin .6s steps(6) infinite; }
+.minerpic.sad { background-position-y: 100%; animation: mSad 1s steps(6) .3s forwards; }
+@keyframes mWin { from { background-position-x: 37.5%; } to { background-position-x: 112.5%; } }
+@keyframes mSad { from { background-position-x: 0; } to { background-position-x: 75%; } }
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
 
 .scr {
@@ -77,6 +96,8 @@ input#nameInput {
 .mapinner { position: relative; width: 100%; }
 .layer { position: absolute; left: 0; right: 0; }
 .layer h3 { position: absolute; left: 0.8em; top: 0.6em; margin: 0; font-size: 0.85em; color: rgba(255,244,220,0.75); font-weight: 800; letter-spacing: 0.05em; }
+.newlook .layer h3 { color: #fff4dc; background: rgba(20,12,6,0.78); padding: 0.3em 0.8em; border-radius: 999px; z-index: 1; }
+#chestGot { text-wrap: balance; word-break: keep-all; }
 .mappath { position: absolute; inset: 0; pointer-events: none; }
 .node {
   position: absolute; width: 4em; height: 4em; margin: -2em 0 0 -2em; border-radius: 50%;

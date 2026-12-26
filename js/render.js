@@ -9,6 +9,13 @@ export const GEM_COLORS = [
   { base: '#a24fe0', light: '#dcaaff', dark: '#5a1d8c' }, // 자수정 — 육각
 ];
 
+// 새 단장 그림 묶음 { gems(96칸 6개), objs(96칸 8개) }. 없으면 코드 그림
+let skin = null;
+const OBJ = { rock: 0, hard: 1, cart: 2, chest: 3, chestOpen: 4, dyn: 5, pick: 6, shake: 7 };
+export function setSkin(s) { skin = s; cache.clear(); }
+function obj(g, name, size) { g.imageSmoothingQuality = 'high'; g.drawImage(skin.objs, OBJ[name] * 96, 0, 96, 96, -size / 2, -size / 2, size, size); }
+function gemPic(g, color, size) { g.imageSmoothingQuality = 'high'; g.drawImage(skin.gems, color * 96, 0, 96, 96, -size / 2, -size / 2, size, size); }
+
 function poly(g, pts) { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); }
 function ngon(n, r, rot = 0) { return Array.from({ length: n }, (_, i) => { const a = rot + (i / n) * Math.PI * 2; return [Math.cos(a) * r, Math.sin(a) * r]; }); }
 
@@ -25,6 +32,7 @@ function shapePath(g, color, r) {
 }
 
 function drawGemBody(g, color, r) {
+  if (skin) { gemPic(g, color, r * 2.5); return; }
   const c = GEM_COLORS[color];
   g.save();
   // 그림자
@@ -86,6 +94,7 @@ function drawSpecialMark(g, sp, color, r, t) {
 
 function drawRock(g, hp, r, crack) {
   g.save();
+  if (skin) { obj(g, hp >= 2 ? 'hard' : 'rock', r * 2.45); if (crack) drawCrack(g, r); g.restore(); return; }
   const dark = hp >= 2;
   g.save(); g.translate(0, r * 0.12);
   poly(g, [[-r * 0.9, -r * 0.3], [-r * 0.5, -r * 0.9], [r * 0.4, -r * 0.92], [r * 0.95, -r * 0.2], [r * 0.8, r * 0.75], [-r * 0.2, r * 0.95], [-r * 0.92, r * 0.5]]);
@@ -102,11 +111,12 @@ function drawRock(g, hp, r, crack) {
     g.strokeStyle = '#d9c27a'; g.lineWidth = r * 0.12;
     g.beginPath(); g.moveTo(-r * 0.85, r * 0.15); g.lineTo(r * 0.85, -r * 0.05); g.stroke();
   }
-  if (crack) {
-    g.strokeStyle = 'rgba(30,20,10,0.8)'; g.lineWidth = r * 0.07;
-    g.beginPath(); g.moveTo(-r * 0.1, -r * 0.85); g.lineTo(r * 0.05, -r * 0.3); g.lineTo(-r * 0.25, r * 0.1); g.lineTo(r * 0.1, r * 0.7); g.stroke();
-  }
+  if (crack) drawCrack(g, r);
   g.restore();
+}
+function drawCrack(g, r) {
+  g.strokeStyle = 'rgba(30,20,10,0.8)'; g.lineWidth = r * (skin ? 0.11 : 0.07);
+  g.beginPath(); g.moveTo(-r * 0.1, -r * 0.85); g.lineTo(r * 0.05, -r * 0.3); g.lineTo(-r * 0.25, r * 0.1); g.lineTo(r * 0.1, r * 0.7); g.stroke();
 }
 
 // 칸 그림 캐시: 같은 크기에선 미리 그린 걸 씀
@@ -144,12 +154,20 @@ export function drawCell(g, x, cx, cy, cell, px, t, scale = 1, alpha = 1) {
     const img = cached('rainbow', sz, (gg, r) => drawRainbow(gg, r));
     g.drawImage(img, -cell / 2, -cell / 2, cell, cell);
   } else {
-    const img = cached('gem' + x.color, sz, (gg, r) => drawGemBody(gg, x.color, r));
+    const img = skin ? skinGem(x.color, sz) : cached('gem' + x.color, sz, (gg, r) => drawGemBody(gg, x.color, r));
     g.drawImage(img, -cell / 2, -cell / 2, cell, cell);
     if (x.sp) { g.scale(cell / 2.5 / 10, cell / 2.5 / 10); drawSpecialMark(g, x.sp, x.color, 10, t); }
     if (x.ice > 0) { const ice = cached('ice', sz, (gg, r) => drawIce(gg, r)); g.drawImage(ice, -cell / 2, -cell / 2, cell, cell); }
   }
   g.restore();
+}
+
+function skinGem(color, sz) {
+  return cached('skin' + color, sz, (gg) => {
+    gg.imageSmoothingQuality = 'high';
+    gg.shadowColor = 'rgba(0,0,0,0.5)'; gg.shadowBlur = sz * 0.05; gg.shadowOffsetY = sz * 0.035;
+    gemPic(gg, color, sz);
+  });
 }
 
 // 얼음: 보석 위에 덮는 반투명 얼음 덩어리
@@ -172,6 +190,7 @@ function drawIce(g, r) {
 
 // 금광석 수레: 쇠 수레 + 바퀴 + 금덩이
 function drawCart(g, r) {
+  if (skin) { obj(g, 'cart', r * 2.4); return; }
   g.save();
   // 그림자
   g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.ellipse(0, r * 0.92, r * 0.85, r * 0.15, 0, 0, Math.PI * 2); g.fill();
@@ -206,6 +225,7 @@ function drawCart(g, r) {
 export function drawTool(g, kind, cx, cy, size) {
   const r = size / 2;
   g.save(); g.translate(cx, cy);
+  if (skin) { obj(g, kind, size * 1.05); g.restore(); return; }
   if (kind === 'pick') {
     g.rotate(-Math.PI / 4);
     g.fillStyle = '#8a5a2b'; g.strokeStyle = '#4a2a0c'; g.lineWidth = r * 0.08;
@@ -250,8 +270,9 @@ export function drawChest(g, cx, cy, size, open = false, t = 0) {
     const rg = g.createRadialGradient(0, -r * 0.2, r * 0.05, 0, -r * 0.2, r * 1.3);
     rg.addColorStop(0, 'rgba(255,240,170,0.95)'); rg.addColorStop(1, 'rgba(255,200,60,0)');
     g.fillStyle = rg; g.beginPath(); g.arc(0, -r * 0.2, r * 1.3, 0, Math.PI * 2); g.fill();
-    [[-0.35, -0.2, 0], [0, -0.32, 4], [0.35, -0.2, 3]].forEach(([x, y, c], i) => { g.save(); g.translate(x * r, (y - 0.05 * Math.sin(t * 3 + i)) * r); drawGemBody(g, c, r * 0.2); g.restore(); });
+    if (!skin) [[-0.35, -0.2, 0], [0, -0.32, 4], [0.35, -0.2, 3]].forEach(([x, y, c], i) => { g.save(); g.translate(x * r, (y - 0.05 * Math.sin(t * 3 + i)) * r); drawGemBody(g, c, r * 0.2); g.restore(); });
   }
+  if (skin) { obj(g, open ? 'chestOpen' : 'chest', size * 1.15); g.restore(); return; }
   // 몸통
   roundRect(g, -r * 0.9, -r * 0.05, r * 1.8, r * 0.95, r * 0.12);
   const bg = g.createLinearGradient(0, -r * 0.05, 0, r * 0.9);
@@ -290,9 +311,11 @@ export function drawGemIcon(g, color, cx, cy, size) {
 }
 
 // 판 바탕: 동굴 돌판 + 칸 무늬
-export function drawBoardBack(g, x0, y0, cell, n) {
+export function drawBoardBack(g, x0, y0, cell, n, frame = null) {
   const w = cell * n;
   g.save();
+  if (frame) frame(x0 - 11, y0 - 11, w + 22);
+  else {
   g.fillStyle = 'rgba(0,0,0,0.35)';
   roundRect(g, x0 - 8, y0 - 8 + 4, w + 16, w + 16, 16); g.fill();
   const grd = g.createLinearGradient(0, y0, 0, y0 + w);
@@ -300,6 +323,7 @@ export function drawBoardBack(g, x0, y0, cell, n) {
   g.fillStyle = grd;
   roundRect(g, x0 - 8, y0 - 8, w + 16, w + 16, 16); g.fill();
   g.lineWidth = 3; g.strokeStyle = '#7a5a36'; g.stroke();
+  }
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
     g.fillStyle = (r + c) % 2 ? 'rgba(255,230,190,0.06)' : 'rgba(0,0,0,0.12)';
     g.fillRect(x0 + c * cell, y0 + r * cell, cell, cell);

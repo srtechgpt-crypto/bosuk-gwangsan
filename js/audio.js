@@ -1,5 +1,8 @@
 // 보석 광산 — 효과음·배경음(코드로 합성, 파일 없음)·진동
 let ac = null, master = null, musicGain = null, on = true;
+// 동굴 음악 파일: 풀어 놓은 소리는 마지막 한 곡만 기억(폰 메모리)
+let fileGain = null, fileSrc = null, fileAt = 0, filePos = 0, musicTok = 0;
+let fileBuf = { url: '', buf: null }, filePending = { url: '', p: null }, fileUrl = '';
 let musicTimer = null, musicStep = 0, nextNote = 0;
 const lastPlay = {};
 
@@ -10,6 +13,7 @@ export function initAudio() {
   ac = new AC();
   master = ac.createGain(); master.gain.value = on ? 0.5 : 0; master.connect(ac.destination);
   musicGain = ac.createGain(); musicGain.gain.value = 0.16; musicGain.connect(master);
+  fileGain = ac.createGain(); fileGain.gain.value = 0.55; fileGain.connect(master);
 }
 
 export function setSound(v) {
@@ -92,8 +96,38 @@ const MEL = [69, 72, 76, 74, 72, 69, 67, 69, 72, 76, 79, 76, 74, 72, 69, 67];
 const BASS = [45, 45, 41, 41, 43, 43, 40, 40];
 const mf = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
+// 새 단장 판의 음악 파일(직접 작곡, tools/make_music1.py). from = 이어서 틀 자리(초)
+// 받는 동안 멈춤·판 바꿈이 있었으면(번호가 다르면) 틀지 않는다. 못 읽으면 옛 가락
+export function startFileMusic(url, resume = false) {
+  if (!ac) return;
+  stopMusic();
+  if (!resume || url !== fileUrl) filePos = 0;
+  fileUrl = url;
+  const tok = musicTok, from = filePos;
+  loadMusic(url).then((buf) => {
+    if (url === fileUrl) fileBuf = { url, buf };                // 멈춘 사이에 와도 기억은 해 둠
+    if (tok !== musicTok) return;
+    fileSrc = ac.createBufferSource(); fileSrc.buffer = buf; fileSrc.loop = true;
+    fileSrc.connect(fileGain); fileAt = ac.currentTime - from; fileSrc.start(0, from);
+  }).catch(() => { if (tok === musicTok) startMusic(); });
+}
+function loadMusic(url) {
+  if (fileBuf.url === url) return Promise.resolve(fileBuf.buf);
+  if (filePending.url === url) return filePending.p;            // 받는 중이면 같이 기다림
+  const p = fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => {
+    if (fileUrl !== url) throw new Error('다른 곡으로 바뀜');     // 필요 없어진 곡은 풀지 않음
+    return ac.decodeAudioData(b);
+  });
+  const done = () => { if (filePending.p === p) filePending = { url: '', p: null }; };
+  filePending = { url, p }; p.then(done, done);
+  return p;
+}
+export const musicState = () => ({ file: fileSrc ? fileUrl : '', synth: !!musicTimer });
+
 export function startMusic() {
   if (!ac || musicTimer) return;
+  stopMusic();                                 // 늦게 도착할 음악 파일 요청도 함께 취소
+  musicGain.gain.value = 0.16;
   nextNote = ac.currentTime + 0.05;
   musicTimer = setInterval(() => {
     if (!ac || ac.state !== 'running') return;
@@ -111,5 +145,8 @@ export function startMusic() {
 }
 
 export function stopMusic() {
+  musicTok++;
+  if (fileSrc) { filePos = (ac.currentTime - fileAt) % fileSrc.buffer.duration; try { fileSrc.stop(); } catch { /* 이미 멈춤 */ } fileSrc.disconnect(); fileSrc = null; }
+  if (musicGain) musicGain.gain.value = 0;      // 미리 잡아 둔 음까지 바로 끔
   if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
 }

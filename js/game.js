@@ -2,6 +2,7 @@
 import { N, newState, play, canSwap, adjacent, goalDone, bonusRound, bestMove, starsOf, isGem, isCart, cloneGrid, canUseTool, useTool, TOOLS } from './board.js';
 import { drawCell, drawBoardBack, drawGemIcon, drawObjIcon, drawTool, drawCave, layerOf, roundRect, GEM_COLORS } from './render.js';
 import { LAYERS } from './stages.js';
+import { lookReady, Miner, drawAir, woodPanel } from './look.js';
 
 export const W = 360, H = 640;
 export const CELL = 42;
@@ -17,6 +18,7 @@ const INTRO = {
   ice: ['얼음 속 보석은 못 옮겨요', '옆에서 터뜨리면 녹아요'],
   cart: ['수레 옆에서 보석을 터뜨리면', '한 칸씩 굴러 내려가요'],
 };
+const DECO = new Set(['p', 'star', 'shard', 'fly', 'pop']), DECO_MAX = 220;   // 장식 입자만 상한(글자·광선은 안 지움)
 const ease = (t) => 1 - Math.pow(1 - t, 3);
 const easeIn = (t) => t * t;
 
@@ -42,8 +44,10 @@ export class Game {
     this.result = null;
     this.shake = 0; this.shakeDur = 1; this.shakeAmp = 0;
     this.flash = 0;
+    this.miner = new Miner();
     this.praised = 0;                // 이번 이동에서 띄운 칭찬 단계
   }
+  get look() { return lookReady(); }              // 그림이 전부 준비되면 새 단장
   shakeIt(amp, ms) { if (amp >= this.shakeAmp * (this.shake / this.shakeDur)) { this.shakeAmp = amp; this.shake = ms; this.shakeDur = ms; } }
   toolAt(x, y) {
     for (const k of TOOLS) if (Math.hypot(x - TOOL_X[k], y - TOOL_Y) <= TOOL_R + 6) return k;
@@ -189,6 +193,7 @@ export class Game {
     this.syncShown();
     this.state = 'end';
     this.result = { win, score: this.st.score, stars: win ? starsOf(this.st) : 0, left: win ? [] : this.goalRows().filter(x => x.left > 0) };
+    this.miner.play(win ? 'win' : 'sad');
     // 결과는 update()에서 시간이 지나면 알림(멈춘 동안엔 시간이 안 흘러 결과를 잃지 않음)
     this.endWait = win ? 500 : 700;
     this.reported = false;
@@ -217,9 +222,11 @@ export class Game {
     if (s.type === 'clear') {
       this.cascade++;
       this.shown.score += s.score;
+      if (this.state !== 'bonus') this.miner.play(this.cascade >= 3 || s.fired.some(f => !['row', 'col', 'bomb'].includes(f.sp)) ? 'cheer' : 'dig');
+      if (this.look) this.shatter(s.cleared);
       for (const x of s.cleared) {
         if (x.color >= 0) this.shown.collected[x.color]++;
-        this.burst(cx(x.c), cy(x.r), x.color >= 0 ? GEM_COLORS[x.color].light : '#ffffff', 5);
+        if (!this.look) this.burst(cx(x.c), cy(x.r), x.color >= 0 ? GEM_COLORS[x.color].light : '#ffffff', 5);
       }
       for (const rk of s.rocks) { if (rk.broke) { this.shown.rocks++; this.burst(cx(rk.c), cy(rk.r), '#c9bba6', 9); } else this.burst(cx(rk.c), cy(rk.r), '#a89a86', 4); }
       for (const ic of s.ice || []) { if (ic.broke) this.shown.ice++; this.burst(cx(ic.c), cy(ic.r), '#e6f8ff', 10); this.ring(cx(ic.c), cy(ic.r), '#bff0ff'); }
@@ -259,6 +266,24 @@ export class Game {
       this.fx.push({ k: 'p', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 500 + Math.random() * 300, t: 0, color, s: 2 + Math.random() * 3 });
     }
   }
+  // 새 단장: 같은 색 보석 조각 + 목표로 날아가는 빛(숫자는 이미 올랐고, 보기만 하는 효과)
+  shatter(cleared) {
+    const gems = cleared.filter(x => x.color >= 0);
+    const each = gems.length > 16 ? 4 : 7;
+    for (const x of gems) {
+      const px = BX + x.c * CELL + CELL / 2, py = BY + x.r * CELL + CELL / 2, gc = GEM_COLORS[x.color];
+      this.fx.push({ k: 'pop', x: px, y: py, life: 240, t: 0, color: gc.light });
+      for (let i = 0; i < each; i++) {
+        const a = Math.random() * Math.PI * 2, v = 70 + Math.random() * 170;
+        this.fx.push({ k: 'shard', x: px, y: py, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 90, rot: a, vr: (Math.random() - 0.5) * 18, life: 520 + Math.random() * 320, t: 0, s: 3 + Math.random() * 4.5, color: [gc.base, gc.light, gc.dark][i % 3], edge: gc.light });
+      }
+    }
+    const goals = this.stage.goal.type === 'collect' ? this.stage.goal.items.map(i => i.color) : null;
+    gems.filter(x => !goals || goals.includes(x.color)).slice(0, Math.max(0, 6 - this.fx.filter(f => f.k === 'fly').length)).forEach((x, i) => {
+      const [tx, ty] = goals ? [40 + goals.indexOf(x.color) * 100, 88] : [Math.min(268, 140 + 132 * Math.min(1, this.shown.score / (this.stage.star3 * 1.1))), 121];
+      this.fx.push({ k: 'fly', x0: BX + x.c * CELL + CELL / 2, y0: BY + x.r * CELL + CELL / 2, x1: tx, y1: ty, life: 520 + i * 60, t: 0, color: GEM_COLORS[x.color].light });
+    });
+  }
   ring(x, y, color) { this.fx.push({ k: 'ring', x, y, life: 380, t: 0, color }); }
   sparkle(x, y, n) {
     for (let i = 0; i < n; i++) {
@@ -289,6 +314,7 @@ export class Game {
       this.endWait -= dt;
       if (this.endWait <= 0) { this.reported = true; this.hooks.onEnd(this.result); }
     }
+    this.miner.update(dt);
     if (this.shake > 0) this.shake -= dt;
     if (this.flash > 0) this.flash -= dt;
     if (this.cur) {
@@ -304,10 +330,12 @@ export class Game {
     }
     for (const f of this.fx) {
       f.t += dt;
-      if (f.k === 'p' || f.k === 'star') { f.x += f.vx * dt / 1000; f.y += f.vy * dt / 1000; f.vy += 420 * dt / 1000; }
+      if (f.k === 'p' || f.k === 'star' || f.k === 'shard') { f.x += f.vx * dt / 1000; f.y += f.vy * dt / 1000; f.vy += 420 * dt / 1000; }
       if (f.k === 'txt') f.y -= 30 * dt / 1000;
     }
     this.fx = this.fx.filter(f => f.t < f.life);
+    let over = !this.look ? 0 : this.fx.reduce((n, f) => n + DECO.has(f.k), 0) - DECO_MAX;
+    if (over > 0) this.fx = this.fx.filter(f => !(DECO.has(f.k) && over-- > 0));   // 오래된 것부터
   }
 
   goalRows() {
@@ -377,13 +405,15 @@ export class Game {
   }
 
   // ---------- 그리기 ----------
-  draw(g, pxScale) {
-    const t = this.time;
-    drawCave(g, W, H, layerOf(this.stage.n), t);
+  // box: 게임 화면이 창에서 놓인 자리(새 단장 등불 맞추기)
+  draw(g, pxScale, box = { left: 0, top: 0, scale: 1 }) {
+    const t = this.time, look = this.look;
+    if (look) { g.clearRect(0, 0, W, H); drawAir(g, W, H, t, box, layerOf(this.stage.n)); }
+    else drawCave(g, W, H, layerOf(this.stage.n), t);
     this.drawHud(g);
     g.save();
     if (this.shake > 0) { const a = this.shakeAmp * Math.max(0, this.shake / this.shakeDur); g.translate((Math.random() - 0.5) * 2 * a, (Math.random() - 0.5) * 2 * a); }
-    drawBoardBack(g, BX, BY, CELL, N);
+    drawBoardBack(g, BX, BY, CELL, N, look ? (x, y, w) => woodPanel(g, roundRect, x, y, w, w, 15, 'rgba(30,19,12,0.93)') : null);
     // 고른 칸 / 힌트
     const mark = (r, c, color, a) => { g.save(); g.globalAlpha = a; g.strokeStyle = color; g.lineWidth = 3; roundRect(g, BX + c * CELL + 2, BY + r * CELL + 2, CELL - 4, CELL - 4, 9); g.stroke(); g.restore(); };
     if (this.sel && this.state === 'idle') mark(this.sel[0], this.sel[1], '#ffffff', 0.9);
@@ -396,6 +426,7 @@ export class Game {
       drawCell(g, it.x, it.p[0], it.p[1], CELL * 0.98, CELL * 0.98 * pxScale, t, sc, it.a);
     }
     g.restore();
+    if (look) this.drawGlints(g, t);
     if (this.flash > 0) { g.save(); g.globalAlpha = 0.45 * (this.flash / 120); g.fillStyle = '#fffbe6'; roundRect(g, BX - 8, BY - 8, CELL * N + 16, CELL * N + 16, 16); g.fill(); g.restore(); }
     this.drawFx(g);
     g.restore();
@@ -411,6 +442,19 @@ export class Game {
     if (this.banner > 0) this.drawBanner(g);
   }
 
+  // 가만히 있는 보석이 하나씩 돌아가며 반짝
+  drawGlints(g, t) {
+    if (this.cur) return;
+    for (let i = 0; i < 2; i++) {
+      const u = t / 1.3 + i * 0.5, k = u % 1, n = Math.floor(u) * 37 + i * 23;
+      const r = n % N, c = (n * 5 + 3) % N;
+      if (!isGem(this.grid[r][c]) || k > 0.55) continue;
+      const q = Math.sin(k / 0.55 * Math.PI) * 8;
+      g.save(); g.translate(BX + c * CELL + CELL * 0.33, BY + r * CELL + CELL * 0.3); g.rotate(k * 1.2); g.fillStyle = '#ffffff';
+      g.beginPath(); for (let j = 0; j < 8; j++) { const a = j / 8 * Math.PI * 2, rr = j % 2 ? q * 0.18 : q; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath(); g.fill(); g.restore();
+    }
+  }
+
   drawTools(g, t) {
     g.save();
     g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -421,7 +465,7 @@ export class Game {
       const lift = on ? -3 + Math.sin(t * 8) * 1.5 : 0;
       g.globalAlpha = n > 0 ? 1 : 0.45;
       g.beginPath(); g.arc(x, y + lift, TOOL_R, 0, Math.PI * 2);
-      g.fillStyle = on ? 'rgba(255,207,74,0.35)' : 'rgba(20,12,6,0.6)'; g.fill();
+      g.fillStyle = on ? 'rgba(255,207,74,0.35)' : this.look ? 'rgba(46,24,8,0.88)' : 'rgba(20,12,6,0.6)'; g.fill();
       g.lineWidth = on ? 3.5 : 2; g.strokeStyle = on ? '#ffe066' : 'rgba(255,207,74,0.55)'; g.stroke();
       drawTool(g, k, x, y + lift, TOOL_R * 1.25);
       // 남은 개수
@@ -431,6 +475,10 @@ export class Game {
       g.fillText(n > 0 ? String(Math.min(n, 99)) : '+', x + TOOL_R * 0.72, y - TOOL_R * 0.72 + lift + 1);
       g.globalAlpha = 1;
       g.fillStyle = on ? '#ffe066' : '#e8d6b8'; g.font = '700 11px Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif';
+      if (this.look) {                              // 밝은 동굴에서도 읽히게 이름 뒤에 어두운 판
+        const w = g.measureText(TOOL_LABEL[k]).width + 12, f = g.fillStyle;
+        g.fillStyle = 'rgba(30,15,4,0.78)'; roundRect(g, x - w / 2, y + TOOL_R + 3, w, 16, 8); g.fill(); g.fillStyle = f;
+      }
       g.fillText(TOOL_LABEL[k], x, y + TOOL_R + 11);
     }
     g.restore();
@@ -440,9 +488,14 @@ export class Game {
     const st = this.stage;
     // 위 판
     g.save();
+    if (this.look) {
+      woodPanel(g, roundRect, 8, 12, W - 16, 136, 16, 'rgba(43,26,14,0.9)');
+      this.miner.draw(g, 188, 32, 88);
+    } else {
     g.fillStyle = 'rgba(20,12,6,0.55)';
     roundRect(g, 10, 14, W - 20, 132, 18); g.fill();
     g.strokeStyle = 'rgba(255,207,74,0.35)'; g.lineWidth = 2; g.stroke();
+    }
     // 판 번호
     g.fillStyle = '#ffcf4a'; g.font = '900 16px Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif';
     g.textAlign = 'left'; g.textBaseline = 'middle';
@@ -525,6 +578,20 @@ export class Game {
       const k = f.t / f.life;
       g.save();
       if (f.k === 'p') { g.globalAlpha = 1 - k; g.fillStyle = f.color; g.fillRect(f.x - f.s / 2, f.y - f.s / 2, f.s, f.s); }
+      else if (f.k === 'shard') {
+        g.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4; g.translate(f.x, f.y); g.rotate(f.rot + f.vr * f.t / 1000);
+        g.beginPath(); g.moveTo(0, -f.s); g.lineTo(f.s * 0.75, f.s * 0.5); g.lineTo(-f.s * 0.6, f.s * 0.7); g.closePath();
+        g.fillStyle = f.color; g.fill(); g.strokeStyle = f.edge; g.lineWidth = 0.8; g.stroke();
+      } else if (f.k === 'pop') {
+        g.globalAlpha = 0.75 * (1 - k); g.fillStyle = f.color; g.beginPath(); g.arc(f.x, f.y, CELL * (0.25 + 0.4 * k), 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#ffffff'; g.beginPath(); g.arc(f.x, f.y, CELL * 0.28 * (1 - k), 0, Math.PI * 2); g.fill();
+      } else if (f.k === 'fly') {
+        for (let j = 0; j < 4; j++) {                       // 꼬리 달린 빛, 살짝 휘어 날아감
+          const q = Math.max(0, k - j * 0.05), e = q * q * (3 - 2 * q), bend = Math.sin(e * Math.PI) * 34;
+          g.globalAlpha = (1 - j * 0.24) * (k > 0.92 ? (1 - k) / 0.08 : 1); g.fillStyle = j ? f.color : '#fffbe6';
+          g.beginPath(); g.arc(f.x0 + (f.x1 - f.x0) * e + bend, f.y0 + (f.y1 - f.y0) * e, 4.6 - j * 0.9, 0, Math.PI * 2); g.fill();
+        }
+      }
       else if (f.k === 'star') {
         g.globalAlpha = 1 - k; g.fillStyle = '#fff6c9'; g.translate(f.x, f.y); g.rotate(f.t * 0.01);
         g.beginPath(); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, rr = i % 2 ? f.s * 0.35 : f.s; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath(); g.fill();

@@ -6,13 +6,14 @@ import {
 } from './core.js';
 import { STAGES, LAYERS } from './stages.js';
 import { Game, W, H, star } from './game.js';
-import { drawCave, drawCell, drawChest, drawTool, layerOf, clearCache } from './render.js';
-import { initAudio, sfx, vibrate, setSound, setVibrate, startMusic, stopMusic, suspendAudio, resumeAudio } from './audio.js';
+import { drawCave, drawCell, drawChest, drawTool, layerOf, clearCache, setSkin } from './render.js';
+import { initAudio, sfx, vibrate, setSound, setVibrate, startFileMusic, musicState, stopMusic, suspendAudio, resumeAudio } from './audio.js';
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.3.0';
 
 const $ = (id) => document.getElementById(id);
 const stageEl = $('stage');
+import { loadLook, lookReady, lookImg, syncBackdrop, drawAir, Miner } from './look.js';
 const cv = $('cv');
 const ctx = cv.getContext('2d');
 
@@ -116,11 +117,13 @@ function refreshScreen() {
 
 // ---------- 화면 크기 ----------
 let scale = 1, dpr = 1;
+const box = { left: 0, top: 0, scale: 1 };
 function fit() {
   const vw = window.innerWidth, vh = window.innerHeight;
   scale = Math.min(vw / W, vh / H);
   const w = Math.floor(W * scale), h = Math.floor(H * scale);
   Object.assign(stageEl.style, { width: w + 'px', height: h + 'px', left: Math.floor((vw - w) / 2) + 'px', top: Math.floor((vh - h) / 2) + 'px', fontSize: (16 * scale) + 'px' });
+  box.left = Math.floor((vw - w) / 2); box.top = Math.floor((vh - h) / 2); box.scale = scale;
   dpr = Math.min(window.devicePixelRatio || 1, 3);
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
@@ -279,7 +282,7 @@ function goMap(quiet = false) {
     const y0 = i === 0 ? 0 : top + (L.from - 1) * NODE_GAP - NODE_GAP / 2;
     const y1 = i === LAYERS.length - 1 ? total : top + (LAYERS[i + 1].from - 1) * NODE_GAP - NODE_GAP / 2;
     d.style.top = y0 + 'em'; d.style.height = (y1 - y0) + 'em';
-    d.style.background = `linear-gradient(180deg,${BG[i]})`;
+    d.style.background = lookReady() ? `linear-gradient(rgba(12,7,3,0.18), rgba(12,7,3,0.18)), url(assets/cave${i + 1}.png) center 70% / cover` : `linear-gradient(180deg,${BG[i]})`;
     d.innerHTML = `<h3></h3>`; d.querySelector('h3').textContent = L.name;
     inner.appendChild(d);
   });
@@ -296,10 +299,13 @@ function goMap(quiet = false) {
   // 부드러운 곡선 길
   let d = `M${px[0][0]} ${px[0][1]}`;
   for (let i = 1; i < px.length; i++) { const [x0, y0] = px[i - 1], [x1, y1] = px[i]; const my = (y0 + y1) / 2; d += ` C${x0} ${my} ${x1} ${my} ${x1} ${y1}`; }
-  for (const [stroke, w, dash] of [['rgba(0,0,0,0.35)', 0.75, ''], ['rgba(255,230,180,0.45)', 0.28, `${0.5 * em} ${0.45 * em}`]]) {
+  const TRACK = lookReady()      // 레일: 그림자 → 침목 → 쇠 두 줄(굵은 쇠 위에 바닥색을 덮음)
+    ? [['rgba(0,0,0,0.45)', 1.75, ''], ['#7a4a22', 1.5, `${0.32 * em} ${0.55 * em}`, 'butt'], ['#c3cad2', 0.95, ''], ['#33231a', 0.6, ''], ['#7a4a22', 0.6, `${0.32 * em} ${0.55 * em}`, 'butt']]
+    : [['rgba(0,0,0,0.35)', 0.75, ''], ['rgba(255,230,180,0.45)', 0.28, `${0.5 * em} ${0.45 * em}`]];
+  for (const [stroke, w, dash, cap] of TRACK) {
     const path = document.createElementNS(svgNS, 'path');
     path.setAttribute('d', d); path.setAttribute('fill', 'none'); path.setAttribute('stroke', stroke);
-    path.setAttribute('stroke-width', String(w * em)); path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-width', String(w * em)); path.setAttribute('stroke-linecap', cap || 'round');
     if (dash) path.setAttribute('stroke-dasharray', dash);
     svg.appendChild(path);
   }
@@ -318,6 +324,13 @@ function goMap(quiet = false) {
     b.setAttribute('aria-label', `${n}판` + (rec ? ` 별 ${rec.stars}개` : open ? ' 열림' : ' 잠김'));
     b.onclick = () => { if (!open) { toast('앞 판을 먼저 깨요'); sfx('nope'); return; } sfx('tap'); startStage(n); };
     inner.appendChild(b);
+  }
+  // 다음 판 옆에 서 있는 꼬마 광부(보석상자 반대쪽)
+  if (lookReady()) {
+    const m = document.createElement('div'), left = pts[nx - 1][0];
+    m.className = 'minerpic idle';
+    m.style.left = Math.min(88, Math.max(12, left > 50 ? left + 19 : left - 19)) + '%'; m.style.top = (pts[nx - 1][1] * em) + 'px';
+    inner.appendChild(m);
   }
   // 동굴 끝 보물상자
   for (let i = 0; i < CAVES; i++) {
@@ -450,6 +463,8 @@ $('btnPlayNext').onclick = () => { initAudio(); sfx('tap'); startStage(curStage)
 $('btnMapHome').onclick = () => goTitle();
 
 // ---------- 판 ----------
+// 판 음악: 동굴마다 한 곡(못 받으면 옛 가락)
+function stageMusic(resume) { startFileMusic(`assets/music${layerOf(curStage) + 1}.ogg`, resume); }
 function startStage(n) {
   initAudio();
   curStage = n;
@@ -471,7 +486,7 @@ function startStage(n) {
   game = g;
   mode = 'play';
   show(null);
-  startMusic();
+  stageMusic(false);
   last = performance.now();
 }
 
@@ -479,6 +494,7 @@ function onResult(r) {
   if (!game || mode !== 'play') return;
   mode = 'result';
   stopMusic();
+  for (const el of document.querySelectorAll('.minerpic')) el.hidden = !game.look;
   const n = curStage;
   if (r.win) {
     const c = cur;
@@ -536,7 +552,7 @@ function pause() {
   show('scrPause');
 }
 $('btnPause').onclick = () => { sfx('tap'); pause(); };
-$('btnResume').onclick = () => { resumeAudio(); mode = 'play'; show(null); last = performance.now(); startMusic(); };
+$('btnResume').onclick = () => { resumeAudio(); mode = 'play'; show(null); last = performance.now(); stageMusic(true); };
 $('btnQuit').onclick = () => { resumeAudio(); goMap(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 window.addEventListener('pagehide', pause);
@@ -563,12 +579,20 @@ window.addEventListener('keydown', (e) => { if ((e.key === 'Escape' || e.key ===
 // ---------- 루프 ----------
 let last = performance.now();
 const demo = Array.from({ length: 16 }, (_, i) => ({ x: (i * 53) % W, y: (i * 97) % H, v: 14 + (i % 4) * 8, color: i % 6, r: i * 0.7, sp: i === 5 ? 'rainbow' : i === 9 ? 'row' : null }));
+// 지금 화면의 동굴(뒤 배경). 그림이 없으면 -1
+function sceneCave() {
+  if (!lookReady()) return -1;
+  if (game || mode === 'map' || mode === 'shop') return layerOf(curStage);
+  return mode === 'chest' ? chestIdx : 0;
+}
+const host = new Miner();     // 첫 화면 광부
 function frame(now) {
   let dt = now - last; last = now;
   if (dt > 100) dt = 100; if (dt < 0) dt = 0;
   const px = cv.width / W;
-  if (game && (mode === 'play' || mode === 'result')) { game.update(dt); game.draw(ctx, px); }
-  else if (game && mode === 'pause') game.draw(ctx, px);
+  syncBackdrop($('bg'), sceneCave());
+  if (game && (mode === 'play' || mode === 'result')) { game.update(dt); game.draw(ctx, px, box); }
+  else if (game && mode === 'pause') game.draw(ctx, px, box);
   else drawDemo(now / 1000, dt, px);
   if (mode === 'chest') drawChestScene(now);
   requestAnimationFrame(frame);
@@ -583,14 +607,21 @@ function drawChestScene(now) {
   ctx.restore();
 }
 function drawDemo(t, dt, px) {
-  drawCave(ctx, W, H, 0, t);
+  const look = lookReady();
+  if (look) { ctx.clearRect(0, 0, W, H); drawAir(ctx, W, H, t, box, sceneCave(), mode === 'title'); if (mode === 'chest') return; }
+  else drawCave(ctx, W, H, 0, t);
   for (const d of demo) {
     d.y -= d.v * dt / 1000;
     if (d.y < -30) { d.y = H + 30; }
     const x = d.x + Math.sin(t + d.r) * 10;
     drawCell(ctx, { t: 'gem', color: d.color, sp: d.sp, id: 0 }, x, d.y, 30, 30 * px, t, 1, mode === 'title' ? 0.28 : 0.18);
   }
-  if (mode === 'title') {
+  if (mode === 'title' && look) {
+    host.update(dt);
+    if (host.name === 'idle' && t % 6 < 0.05) host.play('cheer');      // 가끔 만세
+    [[68, 350, 2, 44], [106, 362, 0, 36], [256, 362, 4, 38], [293, 349, 3, 44]].forEach(([x, y, c, s]) => drawCell(ctx, { t: 'gem', color: c, sp: null, id: 0 }, x, y, s, s * px, t));
+    host.draw(ctx, W / 2 - 92, 212, 184);
+  } else if (mode === 'title') {
     // 가운데 큰 보석 세 개
     const cx = W / 2, cy = 300;
     [[-56, 4, 2], [0, -8, 0], [56, 4, 4]].forEach(([dx, dy, c], i) => {
@@ -601,6 +632,13 @@ function drawDemo(t, dt, px) {
 
 // ---------- 시작 ----------
 readSave();
+loadLook().then((ok) => {
+  if (!ok) return;
+  setSkin({ gems: lookImg('gems'), objs: lookImg('objs') });
+  stageEl.classList.add('newlook');
+  if (mode === 'map') { const y = $('mapScroll').scrollTop; goMap(true); $('mapScroll').scrollTop = y; }   // 보던 자리 그대로
+  else if (mode === 'shop') renderShop();
+});
 fit();
 $('ver').textContent = 'v' + VERSION;
 goTitle();
@@ -627,6 +665,6 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 
 // 시험용 창구 (자동 시험에서만 씀)
 window.__srgem = {
-  get game() { return game; }, get mode() { return mode; }, get save() { return save; }, VERSION, startStage, goMap,
+  get game() { return game; }, get mode() { return mode; }, get save() { return save; }, VERSION, startStage, goMap, music: musicState,
   coins: () => coinsOf(player()), tools: (k) => toolCount(player(), k),
 };
