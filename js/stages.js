@@ -2,7 +2,8 @@
 // 색 번호: 0 루비(빨강) 1 호박(주황) 2 황수정(노랑) 3 에메랄드(초록) 4 사파이어(파랑) 5 자수정(보라)
 // layout: 8줄 문자열, r = 바위(1번 맞으면 깨짐), R = 단단한 바위(2번), i = 얼음 보석, c = 금광석 수레
 // intro: 새 장애물을 처음 만나는 판(목표 띠에 설명, 힌트 일찍)
-// moves·star2·star3는 tools/tune_stages.mjs가 봇으로 맞춰 TUNED에 적는다(손으로 고치지 않음)
+// 이동·별 2개·별 3개·목표 수(점수·모으기 판)는 tools/tune_stages.mjs가 맞춰 TUNED에 적는다(손으로 고치지 않음)
+// 2026-12-26 1.4.0 난이도 크게 올림: 목표를 보고 하는 사람 흉내(tests/bot.mjs person) 기준
 export const GEM_NAMES = ['루비', '호박', '황수정', '에메랄드', '사파이어', '자수정'];
 export const LAYERS = [
   { name: '흙 동굴', from: 1 },
@@ -15,57 +16,64 @@ export const LAYERS = [
 const E = '........';
 const DESIGN = [
   // 흙 동굴
-  { colors: 4, goal: { type: 'score', n: 1500 } },
-  { colors: 4, goal: { type: 'collect', items: [{ color: 0, n: 12 }] } },
-  { colors: 4, goal: { type: 'collect', items: [{ color: 2, n: 12 }, { color: 3, n: 12 }] } },
-  { colors: 5, goal: { type: 'score', n: 3000 } },
-  { colors: 5, goal: { type: 'collect', items: [{ color: 2, n: 20 }] } },
+  { colors: 5, goal: { type: 'score' } },
+  { colors: 5, goal: { type: 'collect', items: [{ color: 0 }] } },
+  { colors: 5, goal: { type: 'collect', items: [{ color: 2 }, { color: 3 }] } },
+  { colors: 6, goal: { type: 'score' } },
+  { colors: 6, goal: { type: 'collect', items: [{ color: 2 }] } },
   // 돌 동굴 (바위 등장)
-  { colors: 5, goal: { type: 'rocks' }, layout: [E, E, E, '...rr...', '...rr...', E, E, E] },
-  { colors: 5, goal: { type: 'rocks' }, layout: [E, E, E, E, E, E, 'r......r', 'rr....rr'] },
-  { colors: 5, goal: { type: 'collect', items: [{ color: 1, n: 20 }, { color: 4, n: 20 }] }, layout: [E, E, E, 'rr....rr', E, E, E, E] },
-  { colors: 5, goal: { type: 'score', n: 5000 }, layout: [E, E, '..r..r..', E, E, '..r..r..', E, E] },
-  { colors: 5, goal: { type: 'rocks' }, layout: [E, E, E, E, 'rrrrrrrr', E, E, E] },
+  { colors: 5, goal: { type: 'rocks' }, layout: [E, E, '..rrrr..', '.rRRRRr.', '.rRRRRr.', '..rrrr..', E, E] },
+  { colors: 6, goal: { type: 'rocks' }, layout: [E, E, E, E, E, 'r......r', 'rR....Rr', 'RR....RR'] },
+  { colors: 6, goal: { type: 'collect', items: [{ color: 1 }, { color: 4 }] }, layout: [E, E, E, 'rr....rr', 'rr....rr', E, E, E] },
+  { colors: 6, goal: { type: 'score' }, layout: [E, E, '..R..R..', E, E, '..R..R..', E, E] },
+  { colors: 6, goal: { type: 'rocks' }, layout: [E, E, E, 'r.r..r.r', 'RRRRRRRR', E, E, E] },
   // 수정 동굴
-  { colors: 5, goal: { type: 'collect', items: [{ color: 4, n: 30 }] } },
-  { colors: 5, goal: { type: 'rocks' }, layout: [E, E, E, '..RrrR..', '..rRRr..', E, E, E] },
-  { colors: 5, goal: { type: 'score', n: 7000 } },
-  { colors: 5, goal: { type: 'collect', items: [{ color: 0, n: 25 }, { color: 2, n: 25 }] }, layout: [E, E, E, E, E, E, 'r.r..r.r', '.r.rr.r.'] },
-  { colors: 5, goal: { type: 'rocks' }, layout: [E, E, 'r......r', '.r....r.', '..r..r..', '...rr...', E, E] },
-  // 용암 동굴 (6색)
-  { colors: 6, goal: { type: 'score', n: 4500 } },
-  { colors: 6, goal: { type: 'carts' }, layout: [E, E, E, '..c..c..', E, E, E, E], intro: 'cart' },
-  { colors: 6, goal: { type: 'rocks' }, layout: [E, E, E, E, E, 'rr.rr.rr', E, E] },
-  { colors: 6, goal: { type: 'collect', items: [{ color: 3, n: 20 }, { color: 5, n: 20 }] }, layout: [E, E, E, '...RR...', '...RR...', E, E, E] },
-  { colors: 6, goal: { type: 'rocks' }, layout: [E, E, E, E, '..R..R..', '..rrrr..', E, E] },
+  { colors: 6, goal: { type: 'collect', items: [{ color: 4 }] } },
+  { colors: 6, goal: { type: 'rocks' }, layout: [E, E, '.rrrrrr.', '.RRRRRR.', '.RRRRRR.', '.rrrrrr.', E, E] },
+  { colors: 6, goal: { type: 'score' } },
+  { colors: 6, goal: { type: 'collect', items: [{ color: 0 }, { color: 2 }] }, layout: [E, E, E, E, E, E, 'R.r..r.R', '.R.RR.R.'] },
+  { colors: 6, goal: { type: 'rocks' }, layout: [E, 'R......R', 'RR....RR', '.RR..RR.', '..RRRR..', '...RR...', E, E] },
+  // 용암 동굴
+  { colors: 6, goal: { type: 'score' }, layout: [E, E, E, '...RR...', '...RR...', E, E, E] },
+  { colors: 6, goal: { type: 'carts' }, layout: [E, '.c....c.', E, '...cc...', E, E, E, E], intro: 'cart' },
+  { colors: 6, goal: { type: 'rocks' }, layout: [E, E, E, E, E, 'RR.RR.RR', 'rr.rr.rr', E] },
+  { colors: 6, goal: { type: 'collect', items: [{ color: 3 }, { color: 5 }] }, layout: [E, E, E, '..RRRR..', '..RRRR..', E, E, E] },
+  { colors: 6, goal: { type: 'rocks' }, layout: [E, E, 'RR....RR', 'R......R', '.RRRRRR.', '.RRRRRR.', E, E] },
   // 얼음 동굴
-  { colors: 5, goal: { type: 'score', n: 10000 }, layout: [E, E, E, E, E, E, 'rrrrrrrr', 'rrrrrrrr'] },
-  { colors: 6, goal: { type: 'ice' }, layout: [E, E, E, '..iiii..', '.iiiiii.', E, E, E], intro: 'ice' },
-  { colors: 5, goal: { type: 'rocks' }, layout: [E, E, '.RRRRRR.', E, E, '.RRRRRR.', E, E] },
-  { colors: 6, goal: { type: 'ice' }, layout: [E, E, 'i......i', 'ii....ii', 'ii....ii', 'i......i', E, E] },
-  { colors: 6, goal: { type: 'rocks' }, layout: [E, E, '.r....r.', '.R....R.', '.r....r.', '..r..r..', E, E] },
+  { colors: 6, goal: { type: 'score' }, layout: [E, E, E, E, E, E, 'rrrrrrrr', 'RRRRRRRR'] },
+  { colors: 6, goal: { type: 'ice' }, layout: [E, E, 'iiiiiiii', 'iiiiiiii', 'iiiiiiii', '..iiii..', E, E], intro: 'ice' },
+  { colors: 6, goal: { type: 'rocks' }, layout: [E, E, '.RRRRRR.', E, E, 'RRRRRRRR', E, E] },
+  { colors: 6, goal: { type: 'ice' }, layout: [E, 'iii..iii', 'iii..iii', 'iiiiiiii', 'iiiiiiii', 'iii..iii', 'iii..iii', E] },
+  { colors: 6, goal: { type: 'rocks' }, layout: [E, 'R......R', '.R....R.', 'RRR..RRR', '.R....R.', '.RRRRRR.', E, E] },
   // 보물 방
-  { colors: 6, goal: { type: 'score', n: 5500 }, layout: [E, E, E, '..rrrr..', '..rrrr..', E, E, E] },
-  { colors: 6, goal: { type: 'carts' }, layout: [E, E, '.c.....c', E, '....c...', E, E, E] },
-  { colors: 6, goal: { type: 'rocks' }, layout: [E, E, 'r.R..R.r', E, E, 'r.R..R.r', E, E] },
-  { colors: 6, goal: { type: 'ice' }, layout: [E, E, E, '.riiiir.', '.riiiir.', E, E, E] },
-  { colors: 6, goal: { type: 'rocks' }, layout: [E, E, 'R..R....', '....R..R', '.r....r.', '..r..r..', E, E] },
+  { colors: 6, goal: { type: 'score' }, layout: [E, E, E, '..RRRR..', '..RRRR..', E, E, E] },
+  { colors: 6, goal: { type: 'carts' }, layout: [E, '.c....c.', 'c......c', '...rr...', E, E, E, E] },
+  { colors: 6, goal: { type: 'rocks' }, layout: [E, E, 'R.R..R.R', '...RR...', E, 'R.R..R.R', E, E] },
+  { colors: 6, goal: { type: 'ice' }, layout: [E, '..RRRR..', 'RiiiiiiR', 'RiiiiiiR', 'RiiiiiiR', '.iiiiii.', E, E] },
+  { colors: 6, goal: { type: 'rocks' }, layout: [E, E, 'R..R..R.', '.R..R..R', 'R..R..R.', '.R..R..R', E, E] },
 ];
 
 // ---- TUNED 시작 (tools/tune_stages.mjs가 고쳐 씀) ----
 export const TUNED = [
-  [12, 8300, 14200], [12, 7900, 14200], [12, 8800, 14800], [16, 5100, 7900], [16, 5400, 8100],
-  [9, 3400, 5300], [23, 8400, 11200], [18, 7300, 9900], [22, 8600, 11000], [12, 4500, 7000],
-  [21, 7300, 10300], [21, 6300, 9200], [27, 10200, 12500], [20, 7600, 10800], [14, 5200, 7200],
-  [34, 6800, 8500], [20, 4900, 6400], [30, 6100, 7600], [29, 5800, 8000], [31, 6100, 7300],
-  [29, 12500, 15500], [14, 3900, 5200], [20, 7000, 9000], [24, 5600, 7000], [23, 5400, 6400],
-  [33, 6900, 9300], [39, 8500, 9900], [30, 6700, 8300], [13, 3800, 5000], [28, 5800, 7400],
+  [14, 7200, 9800, 4200], [14, 6700, 9100, 24], [14, 6800, 9200, 22], [18, 5500, 7200, 3700], [18, 5100, 6700, 20],
+  [14, 6600, 9000], [33, 8500, 10500], [22, 6200, 8300, 22], [22, 6700, 8400, 4800], [16, 4800, 6200],
+  [22, 6400, 8200, 28], [21, 6100, 7600], [22, 7100, 9100, 5600], [22, 6300, 8300, 24], [19, 5200, 6900],
+  [25, 7900, 9500, 5900], [15, 4700, 5800], [18, 5500, 7300], [25, 7200, 8800, 25], [21, 6000, 7500],
+  [25, 8900, 10900, 7100], [12, 4100, 5300], [17, 4900, 6400], [16, 5800, 7600], [17, 5200, 6500],
+  [25, 8100, 9800, 6400], [17, 5500, 7000], [16, 4800, 6000], [16, 4800, 6100], [14, 4300, 5500],
 ];
 // ---- TUNED 끝 ----
 
+// 목표 수를 넣은 목표
+export function goalOf(goal, n) {
+  if (goal.type === 'score') return { ...goal, n };
+  if (goal.type === 'collect') return { ...goal, items: goal.items.map((it) => ({ ...it, n })) };
+  return goal;
+}
 export const STAGES = DESIGN.map((d, i) => ({
   n: i + 1,
   ...d,
+  goal: goalOf(d.goal, TUNED[i][3]),
   moves: TUNED[i][0],
   star2: TUNED[i][1],
   star3: TUNED[i][2],
