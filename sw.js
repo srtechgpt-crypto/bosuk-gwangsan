@@ -1,7 +1,7 @@
 // 보석 광산 — 오프라인 저장. 배포마다 CACHE 이름(=js/ui.js VERSION)을 꼭 올린다.
 // 새 버전은 받아 두고, 화면이 첫 화면일 때만 새로고침(게임 중엔 안 바뀜). 지우는 캐시는 이 앱 경로의 srgem- 것만.
 const PREFIX = 'srgem-' + new URL(self.registration.scope).pathname + '-';   // 앱 경로까지 넣어 다른 앱 캐시와 안 겹침
-const CACHE = PREFIX + '1.40.0';
+const CACHE = PREFIX + '1.41.0';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/ui.js', 'js/core.js', 'js/board.js', 'js/stages.js', 'js/more.js', 'js/game.js', 'js/render.js', 'js/audio.js', 'js/look.js',
