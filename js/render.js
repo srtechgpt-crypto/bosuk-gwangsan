@@ -346,7 +346,7 @@ const LAYER_BG = [
   ['#24485a', '#0e1e28', '#bff0ff'], // 얼음
   ['#4a3a12', '#1c1405', '#ffe066'], // 보물
 ];
-export function layerOf(n) { return Math.min(5, Math.floor((n - 1) / 5)); }
+export function layerOf(n) { return Math.floor((n - 1) / 5) % 6; }      // 동굴 모습 0~5(구역마다 되풀이)
 export function drawCave(g, W, H, layer, t) {
   const [a, b, glow] = LAYER_BG[layer];
   const grd = g.createLinearGradient(0, 0, 0, H);

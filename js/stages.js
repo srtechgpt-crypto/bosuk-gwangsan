@@ -1,18 +1,11 @@
-// 보석 광산 — 판 30개
+// 보석 광산 — 판 목록: 앞 30판은 여기, 31판부터는 more.js(tools/make_stages.mjs가 만듦)
+import { MORE } from './more.js';
 // 색 번호: 0 루비(빨강) 1 호박(주황) 2 황수정(노랑) 3 에메랄드(초록) 4 사파이어(파랑) 5 자수정(보라)
 // layout: 8줄 문자열, r = 바위(1번 맞으면 깨짐), R = 단단한 바위(2번), i = 얼음 보석, c = 금광석 수레
 // intro: 새 장애물을 처음 만나는 판(목표 띠에 설명, 힌트 일찍)
 // 이동·별 2개·별 3개·목표 수(점수·모으기 판)는 tools/tune_stages.mjs가 맞춰 TUNED에 적는다(손으로 고치지 않음)
 // 2026-12-26 1.4.0 난이도 크게 올림: 목표를 보고 하는 사람 흉내(tests/bot.mjs person) 기준
 export const GEM_NAMES = ['루비', '호박', '황수정', '에메랄드', '사파이어', '자수정'];
-export const LAYERS = [
-  { name: '흙 동굴', from: 1 },
-  { name: '돌 동굴', from: 6 },
-  { name: '수정 동굴', from: 11 },
-  { name: '용암 동굴', from: 16 },
-  { name: '얼음 동굴', from: 21 },
-  { name: '보물 방', from: 26 },
-];
 const E = '........';
 const DESIGN = [
   // 흙 동굴
@@ -70,7 +63,7 @@ export function goalOf(goal, n) {
   if (goal.type === 'collect') return { ...goal, items: goal.items.map((it) => ({ ...it, n })) };
   return goal;
 }
-export const STAGES = DESIGN.map((d, i) => ({
+const FIRST = DESIGN.map((d, i) => ({
   n: i + 1,
   ...d,
   goal: goalOf(d.goal, TUNED[i][3]),
@@ -79,3 +72,19 @@ export const STAGES = DESIGN.map((d, i) => ({
   star3: TUNED[i][2],
   hintDelay: i < 3 || d.intro ? 3000 : 5000,
 }));
+// more.js 한 줄 → 판
+export function stageOf([colors, type, items, lay, moves, star2, star3, k], n) {
+  const goal = goalOf(type === 'collect' ? { type, items: items.map((color) => ({ color })) } : { type }, k);
+  return { n, colors, goal, ...(lay ? { layout: lay.match(/.{8}/g) } : {}), moves, star2, star3, hintDelay: 5000 };
+}
+export const STAGES = [...FIRST, ...MORE.map((m, i) => stageOf(m, FIRST.length + 1 + i))];
+
+// ---- 동굴(5판씩)과 구역(30판 = 동굴 6곳) ----
+export const REGION = 30;
+export const CAVE_NAMES = ['흙 동굴', '돌 동굴', '수정 동굴', '용암 동굴', '얼음 동굴', '보물 방'];
+const REGION_NAMES = ['', '깊은', '달빛', '숲속', '노을', '바닷속', '별빛', '안개', '꽃잎', '구름', '무지개', '꿈속', '바람', '은빛', '햇살', '요정', '거인', '비밀', '새벽', '단풍', '눈꽃', '이슬', '메아리', '번개', '하늘'];
+const HUES = [0, 200, 60, 290, 130, 330, 235, 90, 170, 30, 265];      // 구역마다 배경 색 돌리기(도)
+export const LAYERS = Array.from({ length: Math.ceil(STAGES.length / 5) }, (_, i) => {
+  const g = Math.floor(i / 6), k = REGION_NAMES.length, name = REGION_NAMES[g % k];
+  return { name: (name ? name + ' ' : '') + CAVE_NAMES[i % 6] + (g >= k ? ' ' + (Math.floor(g / k) + 1) : ''), from: i * 5 + 1, look: i % 6, hue: HUES[g % HUES.length] };
+});

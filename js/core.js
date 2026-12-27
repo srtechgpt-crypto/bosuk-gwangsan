@@ -1,10 +1,11 @@
 // 보석 광산 — 저장 읽기·고치기, 판 열림, 기록, 금화·도구·보물상자 (DOM 없음)
+import { STAGES } from './stages.js';
 export const SAVE_KEY = 'srgem.v1';     // 키 이름은 그대로, 안의 v가 저장 버전
 export const SAVE_VER = 2;
 export const SLOTS = 6;
-export const STAGE_COUNT = 30;
+export const STAGE_COUNT = STAGES.length;
 export const NAME_MAX = 6;
-export const CAVES = 6;                 // 5판씩 동굴 6개 = 보물상자 6개
+export const CAVES = Math.floor(STAGE_COUNT / 5);   // 5판씩 동굴 1개 = 보물상자 1개
 export const TOOL_KINDS = ['pick', 'dyn', 'shake'];
 export const TOOL_NAMES = { pick: '곡괭이', dyn: '다이너마이트', shake: '흔들기' };
 export const PRICE = { pick: 30, dyn: 50, shake: 20 };
@@ -68,7 +69,7 @@ function sanitize(obj, ver) {
     if (p.stages && typeof p.stages === 'object' && !Array.isArray(p.stages)) {
       for (const [k, v] of Object.entries(p.stages)) {
         const n = Number(k);
-        const ok = Number.isInteger(n) && n >= 1 && n <= STAGE_COUNT && v && typeof v === 'object'
+        const ok = Number.isInteger(n) && n >= 1 && n <= COUNT_MAX && v && typeof v === 'object'
           && Number.isInteger(v.stars) && v.stars >= 1 && v.stars <= 3 && Number.isInteger(v.best) && v.best >= 0 && v.best < 1e9
           && Object.keys(v).every(x => x === 'stars' || x === 'best');
         if (!ok) { bad(); continue; }       // 성공을 증명 못 하는 기록은 만들지 않음
@@ -76,10 +77,10 @@ function sanitize(obj, ver) {
       }
     } else bad();
     if (ver === SAVE_VER) {
-      // 상자: 0~5 정수, 중복 없이(중복으로 금화가 늘지 않게)
+      // 상자: 0 이상 정수(지금 판 수보다 큰 것도 지킴), 중복 없이(중복으로 금화가 늘지 않게)
       if (Array.isArray(p.chests)) {
         const set = new Set();
-        for (const c of p.chests) { if (Number.isInteger(c) && c >= 0 && c < CAVES && !set.has(c)) set.add(c); else bad(); }
+        for (const c of p.chests) { if (Number.isInteger(c) && c >= 0 && c < COUNT_MAX / 5 && !set.has(c)) set.add(c); else bad(); }
         pl.chests = [...set].sort((a, b) => a - b);
       } else bad();
       pl.bought = cleanTools(p.bought, bad);
@@ -122,7 +123,7 @@ export function isUnlocked(player, n) {
   if (n === 1) return true;
   return !!(player && player.stages[n - 1]);
 }
-// 다음에 할 판: 열린 판 중 아직 안 깬 첫 판, 다 깼으면 30
+// 다음에 할 판: 열린 판 중 아직 안 깬 첫 판, 다 깼으면 마지막 판
 export function nextStage(player) {
   for (let n = 1; n <= STAGE_COUNT; n++) if (!player || !player.stages[n]) return n;
   return STAGE_COUNT;

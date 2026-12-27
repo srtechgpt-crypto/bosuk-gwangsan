@@ -95,6 +95,10 @@ input#nameInput {
 .mapscroll { flex: 1; width: 100%; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
 .mapinner { position: relative; width: 100%; }
 .layer { position: absolute; left: 0; right: 0; }
+.layerbg { position: absolute; inset: 0; }
+.mini.hop { position: absolute; left: 50%; transform: translateX(-50%); min-height: 44px; padding: 0 1.4em; z-index: 2; white-space: nowrap; color: #4a2408; font-weight: 900; background: #ffcf4a; border: 0.15em solid #4a2408; border-radius: 999px; opacity: 1; }
+.mini.hop.up { top: 1.2em; }
+.mini.hop.down { bottom: 1.2em; }
 .layer h3 { position: absolute; left: 0.8em; top: 0.6em; margin: 0; font-size: 0.85em; color: rgba(255,244,220,0.75); font-weight: 800; letter-spacing: 0.05em; }
 .newlook .layer h3 { color: #fff4dc; background: rgba(20,12,6,0.78); padding: 0.3em 0.8em; border-radius: 999px; z-index: 1; }
 #chestGot { text-wrap: balance; word-break: keep-all; }

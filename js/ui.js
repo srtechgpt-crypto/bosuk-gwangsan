@@ -4,12 +4,12 @@ import {
   loadSave, applyOp, newPlayer, checkName, isUnlocked, nextStage, totalStars, clearedCount, recordResult,
   coinsOf, toolCount, readyChests, chestReady, openChest, buyTool, spendTool, caveOf,
 } from './core.js';
-import { STAGES, LAYERS } from './stages.js';
+import { STAGES, LAYERS, REGION } from './stages.js';
 import { Game, W, H, star } from './game.js';
 import { drawCave, drawCell, drawChest, drawTool, layerOf, clearCache, setSkin } from './render.js';
 import { initAudio, sfx, vibrate, setSound, setVibrate, startFileMusic, musicState, stopMusic, suspendAudio, resumeAudio } from './audio.js';
 
-export const VERSION = '1.4.0';
+export const VERSION = '1.5.0';
 
 const $ = (id) => document.getElementById(id);
 const stageEl = $('stage');
@@ -262,8 +262,10 @@ $('btnNameCancel').onclick = () => { $('nameInput').blur(); goWho(); };
 
 // ---------- 동굴 지도 ----------
 const NODE_GAP = 6.4;   // em
+const TOP_HOP = 8;      // 앞 구역 단추가 있을 때 첫 판 자리
 const ZIG = [50, 74, 62, 36, 24, 44];
-function goMap(quiet = false) {
+let mapRegion = 0;      // 지도에 그린 구역(30판씩)
+function goMap(quiet = false, region = -1) {
   mode = 'map'; game = null;
   const p = player();
   $('mapName').textContent = p.name;
@@ -271,19 +273,25 @@ function goMap(quiet = false) {
   $('mapCoins').textContent = String(Math.max(0, coinsOf(p)));
   const inner = $('mapInner');
   inner.innerHTML = '';
-  const top = 3;          // em
-  const total = top + STAGE_COUNT * NODE_GAP + 3;
+  
+  const nx = nextStage(p), moved = region >= 0;
+  mapRegion = moved ? region : Math.floor((nx - 1) / REGION);
+  const n0 = mapRegion * REGION, n1 = Math.min(STAGE_COUNT, n0 + REGION), hasPrev = n0 > 0, hasNext = n1 < STAGE_COUNT;
+  const top = hasPrev ? TOP_HOP : 3;          // em
+  const total = top + (n1 - n0) * NODE_GAP + (hasNext ? 4 : 3);
   inner.style.height = total + 'em';
   // 지층 바탕
   const BG = ['#5a3d24,#3b2a1c', '#4b4b52,#2a2a30', '#38406a,#1e2240', '#6a2a1a,#2e0f08', '#2f5d72,#16303c', '#6a5216,#2e2208'];
-  LAYERS.forEach((L, i) => {
+  const caves = LAYERS.slice(n0 / 5, Math.ceil(n1 / 5));
+  caves.forEach((L, i) => {
     const d = document.createElement('div');
     d.className = 'layer';
-    const y0 = i === 0 ? 0 : top + (L.from - 1) * NODE_GAP - NODE_GAP / 2;
-    const y1 = i === LAYERS.length - 1 ? total : top + (LAYERS[i + 1].from - 1) * NODE_GAP - NODE_GAP / 2;
+    const y0 = i === 0 ? 0 : top + (L.from - 1 - n0) * NODE_GAP - NODE_GAP / 2;
+    const y1 = i === caves.length - 1 ? total : top + (caves[i + 1].from - 1 - n0) * NODE_GAP - NODE_GAP / 2;
     d.style.top = y0 + 'em'; d.style.height = (y1 - y0) + 'em';
     d.style.background = lookReady() ? `linear-gradient(rgba(12,7,3,0.18), rgba(12,7,3,0.18)), url(assets/cave${i + 1}.png) center 70% / cover` : `linear-gradient(180deg,${BG[i]})`;
-    d.innerHTML = `<h3></h3>`; d.querySelector('h3').textContent = L.name;
+    if (L.hue) { const f = document.createElement('div'); f.className = 'layerbg'; f.style.background = d.style.background; f.style.filter = `hue-rotate(${L.hue}deg)`; d.style.background = 'none'; d.appendChild(f); }
+    d.insertAdjacentHTML('beforeend', '<h3></h3>'); d.querySelector('h3').textContent = L.name;
     inner.appendChild(d);
   });
   // 길
@@ -294,7 +302,7 @@ function goMap(quiet = false) {
   svg.setAttribute('class', 'mappath');
   svg.setAttribute('viewBox', `0 0 ${wpx} ${hpx}`);
   const pts = [];
-  for (let n = 1; n <= STAGE_COUNT; n++) pts.push([ZIG[(n - 1) % ZIG.length], top + (n - 1) * NODE_GAP]);
+  for (let n = n0 + 1; n <= n1; n++) pts.push([ZIG[(n - 1) % ZIG.length], top + (n - 1 - n0) * NODE_GAP]);
   const px = pts.map(([x, y]) => [x / 100 * wpx, y * em]);
   // 부드러운 곡선 길
   let d = `M${px[0][0]} ${px[0][1]}`;
@@ -311,14 +319,13 @@ function goMap(quiet = false) {
   }
   inner.appendChild(svg);
   // 판 원
-  const nx = nextStage(p);
-  for (let n = 1; n <= STAGE_COUNT; n++) {
+  for (let n = n0 + 1; n <= n1; n++) {
     const b = document.createElement('button');
     const rec = p.stages[n];
     const open = isUnlocked(p, n);
     b.className = 'node' + (rec ? ' open' : '') + (open && !rec ? ' next' : '') + (!open ? ' locked' : '');
-    b.style.left = pts[n - 1][0] + '%';
-    b.style.top = (pts[n - 1][1] * em) + 'px';   // px로(.node 글자 크기 1.05em 때문에 em이면 아래로 밀림)
+    b.style.left = pts[n - 1 - n0][0] + '%';
+    b.style.top = (pts[n - 1 - n0][1] * em) + 'px';   // px로(.node 글자 크기 1.05em 때문에 em이면 아래로 밀림)
     b.innerHTML = `<span>${n}</span>`;
     if (rec) { const s = document.createElement('i'); s.className = 'st'; s.textContent = '★'.repeat(rec.stars) + '☆'.repeat(3 - rec.stars); b.appendChild(s); }
     b.setAttribute('aria-label', `${n}판` + (rec ? ` 별 ${rec.stars}개` : open ? ' 열림' : ' 잠김'));
@@ -326,21 +333,21 @@ function goMap(quiet = false) {
     inner.appendChild(b);
   }
   // 다음 판 옆에 서 있는 꼬마 광부(보석상자 반대쪽)
-  if (lookReady()) {
-    const m = document.createElement('div'), left = pts[nx - 1][0];
+  if (lookReady() && nx > n0 && nx <= n1) {
+    const m = document.createElement('div'), left = pts[nx - 1 - n0][0];
     m.className = 'minerpic idle';
-    m.style.left = Math.min(88, Math.max(12, left > 50 ? left + 19 : left - 19)) + '%'; m.style.top = (pts[nx - 1][1] * em) + 'px';
+    m.style.left = Math.min(88, Math.max(12, left > 50 ? left + 19 : left - 19)) + '%'; m.style.top = (pts[nx - 1 - n0][1] * em) + 'px';
     inner.appendChild(m);
   }
   // 동굴 끝 보물상자
-  for (let i = 0; i < CAVES; i++) {
+  for (let i = n0 / 5; i * 5 + 5 <= n1; i++) {
     const n = i * 5 + 5;
     const b = document.createElement('button');
     const opened = p.chests.includes(i), ready = chestReady(p, i);
     b.className = 'chestnode' + (ready ? ' ready' : opened ? ' opened' : ' locked');
-    const left = pts[n - 1][0];
+    const left = pts[n - 1 - n0][0];
     b.style.left = (left > 50 ? left - 22 : left + 22) + '%';
-    b.style.top = ((pts[n - 1][1] + 0.6) * em) + 'px';
+    b.style.top = ((pts[n - 1 - n0][1] + 0.6) * em) + 'px';
     const cvs = document.createElement('canvas');
     const px = Math.round(3.2 * em * (window.devicePixelRatio || 1));
     cvs.width = px; cvs.height = px;
@@ -355,10 +362,15 @@ function goMap(quiet = false) {
     };
     inner.appendChild(b);
   }
+  // 구역 옮기기: 맨 위 앞 구역, 맨 아래 다음 구역
+  const hop = (cls, text, r) => { const b = document.createElement('button'); b.className = 'mini hop ' + cls; b.textContent = text; b.onclick = () => { sfx('tap'); goMap(true, r); }; inner.appendChild(b); };
+  if (hasPrev) hop('up', `▲ ${n0 - REGION + 1}~${n0}판`, mapRegion - 1);
+  if (hasNext) hop('down', `▼ ${n1 + 1}~${Math.min(STAGE_COUNT, n1 + REGION)}판`, mapRegion + 1);
   curStage = nx;
-  $('btnPlayNext').textContent = p.stages[STAGE_COUNT] ? '▶ 30판 다시 하기' : `▶ ${nx}판 시작`;
+  $('btnPlayNext').textContent = p.stages[STAGE_COUNT] ? `▶ ${STAGE_COUNT}판 다시 하기` : `▶ ${nx}판 시작`;
   show('scrMap');
-  placeMapScroll(true);
+  if (moved && Math.floor((nx - 1) / REGION) !== mapRegion) $('mapScroll').scrollTop = nx > n1 ? total * em : 0;
+  else placeMapScroll();
   if (!quiet && readyChests(p).length) later(() => { if (mode === 'map') toast('열 수 있는 보물상자가 있어요!'); });
 }
 $('btnShop').onclick = () => { sfx('tap'); goShop(); };
@@ -456,7 +468,7 @@ $('btnShopClose').onclick = () => { sfx('tap'); goMap(true); };
 function placeMapScroll() {
   const sc = $('mapScroll');
   const em = parseFloat(getComputedStyle(stageEl).fontSize);
-  const y = (3 + (curStage - 1) * NODE_GAP) * em;
+  const y = ((mapRegion ? TOP_HOP : 3) + ((curStage - 1) % REGION) * NODE_GAP) * em;
   sc.scrollTop = Math.max(0, y - sc.clientHeight / 2);
 }
 $('btnPlayNext').onclick = () => { initAudio(); sfx('tap'); startStage(curStage); };
@@ -519,7 +531,7 @@ function onResult(r) {
     const is = $('clearStars').querySelectorAll('i');
     is.forEach(i => i.classList.remove('on'));
     is.forEach((el, i) => { if (i < r.stars) setTimeout(() => { el.classList.add('on'); sfx('star'); vibrate(20); }, 350 + i * 330); });
-    $('btnClearMap').textContent = n >= STAGE_COUNT ? '보물 방까지 다 깼어요! 지도로' : '지도로';
+    $('btnClearMap').textContent = n >= STAGE_COUNT ? '지금 있는 판을 다 깼어요! 지도로' : '지도로';
     sfx('win');
     show('scrClear');
   } else {
@@ -579,10 +591,11 @@ window.addEventListener('keydown', (e) => { if ((e.key === 'Escape' || e.key ===
 // ---------- 루프 ----------
 let last = performance.now();
 const demo = Array.from({ length: 16 }, (_, i) => ({ x: (i * 53) % W, y: (i * 97) % H, v: 14 + (i % 4) * 8, color: i % 6, r: i * 0.7, sp: i === 5 ? 'rainbow' : i === 9 ? 'row' : null }));
-// 지금 화면의 동굴(뒤 배경). 그림이 없으면 -1
+// 지금 화면의 동굴 번호(0부터, LAYERS 순서). 그림이 없으면 -1
 function sceneCave() {
   if (!lookReady()) return -1;
-  if (game || mode === 'map' || mode === 'shop') return layerOf(curStage);
+  if (mode === 'map' && Math.floor((curStage - 1) / REGION) !== mapRegion) return mapRegion * REGION / 5;
+  if (game || mode === 'map' || mode === 'shop') return caveOf(curStage);
   return mode === 'chest' ? chestIdx : 0;
 }
 const host = new Miner();     // 첫 화면 광부
@@ -590,7 +603,7 @@ function frame(now) {
   let dt = now - last; last = now;
   if (dt > 100) dt = 100; if (dt < 0) dt = 0;
   const px = cv.width / W;
-  syncBackdrop($('bg'), sceneCave());
+  const cave = sceneCave(); syncBackdrop($('bg'), cave < 0 ? -1 : LAYERS[cave].look, cave < 0 ? 0 : LAYERS[cave].hue);
   if (game && (mode === 'play' || mode === 'result')) { game.update(dt); game.draw(ctx, px, box); }
   else if (game && mode === 'pause') game.draw(ctx, px, box);
   else drawDemo(now / 1000, dt, px);
@@ -608,7 +621,7 @@ function drawChestScene(now) {
 }
 function drawDemo(t, dt, px) {
   const look = lookReady();
-  if (look) { ctx.clearRect(0, 0, W, H); drawAir(ctx, W, H, t, box, sceneCave(), mode === 'title'); if (mode === 'chest') return; }
+  if (look) { ctx.clearRect(0, 0, W, H); drawAir(ctx, W, H, t, box, LAYERS[sceneCave()].look, mode === 'title'); if (mode === 'chest') return; }
   else drawCave(ctx, W, H, 0, t);
   for (const d of demo) {
     d.y -= d.v * dt / 1000;
@@ -636,7 +649,7 @@ loadLook().then((ok) => {
   if (!ok) return;
   setSkin({ gems: lookImg('gems'), objs: lookImg('objs') });
   stageEl.classList.add('newlook');
-  if (mode === 'map') { const y = $('mapScroll').scrollTop; goMap(true); $('mapScroll').scrollTop = y; }   // 보던 자리 그대로
+  if (mode === 'map') { const y = $('mapScroll').scrollTop; goMap(true, mapRegion); $('mapScroll').scrollTop = y; }   // 보던 자리 그대로
   else if (mode === 'shop') renderShop();
 });
 fit();
@@ -646,20 +659,19 @@ requestAnimationFrame(frame);
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').then((reg) => {
-    if (reg.waiting && navigator.serviceWorker.controller) waitingWorker = reg.waiting;   // 지난번에 받아 둔 새 버전
     navigator.serviceWorker.ready.then(() => { $('offline').textContent = '오프라인 준비 완료 ·'; });
-    reg.addEventListener('updatefound', () => {
-      const nw = reg.installing;
-      if (!nw) return;
-      nw.addEventListener('statechange', () => {
-        // 새 버전이 받아졌으면: 지금 첫 화면이면 바로, 아니면 다음에 첫 화면으로 올 때 새로고침
-        if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-          if (mode === 'title' && !saveFailed && !pendingOps.length) nw.postMessage('skip'); else waitingWorker = nw;
-        }
-      });
-    });
+    // 새 버전이 받아졌으면: 지금 첫 화면이면 바로, 아니면 다음에 첫 화면으로 올 때 새로고침
+    const ready = (w) => {
+      if (!navigator.serviceWorker.controller) return;          // 맨 처음 설치
+      if (mode === 'title' && !saveFailed && !pendingOps.length) w.postMessage('skip'); else waitingWorker = w;
+    };
+    const watch = (w) => { if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') ready(w); }); };
+    // 이 코드가 돌기 전에 이미 받는 중이거나 다 받은 것도 놓치지 않음(그림을 옮겨 써서 설치가 빨라짐)
+    if (reg.waiting) ready(reg.waiting);
+    watch(reg.installing);
+    reg.addEventListener('updatefound', () => watch(reg.installing));
   }).catch(() => { /* 오프라인 저장 실패해도 게임은 됨 */ });
-  let reloaded = false;
+  let reloaded = !navigator.serviceWorker.controller;      // 맨 처음 설치면 새로고침할 필요 없음
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && mode === 'title') { reloaded = true; location.reload(); } });
 }
 

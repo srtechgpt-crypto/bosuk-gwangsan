@@ -501,7 +501,7 @@ export class Game {
     g.textAlign = 'left'; g.textBaseline = 'middle';
     g.fillText(`${st.n}판`, 24, 34);
     g.font = '700 12px Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif'; g.fillStyle = '#e8d6b8';
-    g.fillText(LAYERS[layerOf(st.n)].name, 24 + g.measureText(`${st.n}판`).width * 1.35 + 8, 35);
+    g.fillText(LAYERS[Math.floor((st.n - 1) / 5)].name, 24 + g.measureText(`${st.n}판`).width * 1.35 + 8, 35);
     // 이동 횟수
     const mv = this.shown.moves;
     g.fillStyle = mv <= 3 ? '#ff6b5a' : '#fff4dc';

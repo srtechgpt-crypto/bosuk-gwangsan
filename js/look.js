@@ -64,10 +64,10 @@ export function coverBox(w, h) {
 }
 let bgKey = '';
 // 매 프레임 불러도 됨: 보임·창 크기가 바뀐 때만 다시 그림
-export function syncBackdrop(el, cave) {              // cave -1 = 숨김
+export function syncBackdrop(el, cave, hue = 0) {     // cave -1 = 숨김, hue = 구역 색 돌리기
   const on = cave >= 0;
   const w = window.innerWidth, h = window.innerHeight, d = Math.min(window.devicePixelRatio || 1, 2);
-  const key = on ? `${cave}:${w}x${h}@${d}` : '';
+  const key = on ? `${cave}/${hue}:${w}x${h}@${d}` : '';
   if (key === bgKey) return;
   bgKey = key;
   el.hidden = !on;
@@ -75,6 +75,7 @@ export function syncBackdrop(el, cave) {              // cave -1 = 숨김
   el.width = Math.round(w * d); el.height = Math.round(h * d);
   const g = el.getContext('2d'), b = coverBox(w, h);
   g.scale(d, d); g.imageSmoothingQuality = 'high';
+  if (hue) g.filter = `hue-rotate(${hue}deg)`;
   g.drawImage(imgs['cave' + cave], b.x, b.y, 384 * b.s, 688 * b.s);
 }
 // 게임 캔버스 위 공기: 등불 깜빡임 + 떠다니는 먼지. box = 게임 화면의 창 안 자리 {left, top, scale}
