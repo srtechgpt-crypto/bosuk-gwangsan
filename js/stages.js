@@ -79,6 +79,13 @@ export function stageOf([colors, type, items, lay, moves, star2, star3, k], n) {
 }
 export const STAGES = [...FIRST, ...MORE.map((m, i) => stageOf(m, FIRST.length + 1 + i))];
 
+// ---- 어려움(사람마다 고름): 같은 판을 더 적은 이동으로. 목표·배치·별 기준은 같음 ----
+export const hardMoves = (n, moves) => Math.min(moves - 1, Math.round(moves * (n <= 30 ? 0.8 : 0.9)));
+export function stageFor(n, hard = false) {
+  const s = STAGES[n - 1];
+  return hard ? { ...s, moves: hardMoves(n, s.moves), hard: true } : s;
+}
+
 // ---- 동굴(5판씩)과 구역(30판 = 동굴 6곳) ----
 export const REGION = 30;
 export const CAVE_NAMES = ['흙 동굴', '돌 동굴', '수정 동굴', '용암 동굴', '얼음 동굴', '보물 방'];

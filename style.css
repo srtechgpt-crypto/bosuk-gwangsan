@@ -113,7 +113,14 @@ input#nameInput {
 @keyframes glow { 50% { box-shadow: 0 0.25em 0 #8a4f12, 0 0 0 0.6em rgba(255,214,90,0.15); transform: scale(1.06); } }
 .node .st { font-size: 0.95em; letter-spacing: -0.05em; color: #ffe066; text-shadow: 0 1px 0 #6b3d12; position: absolute; bottom: -1.1em; white-space: nowrap; font-style: normal; }
 .node.locked::after { content: ''; position: absolute; width: 0.9em; height: 0.7em; bottom: 0.55em; border-radius: 0.15em; background: #8a7a63; }
-.mapfoot { width: 100%; padding: 0.8em 1em 1.1em; background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,0.6)); display: flex; justify-content: center; z-index: 2; }
+.mapfoot { width: 100%; padding: 0.8em 1em 1.1em; background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,0.6)); display: flex; flex-direction: column; align-items: center; gap: 0.6em; z-index: 2; }
+#scrMap:not([hidden]) ~ .toast { bottom: 9.8em; }      /* 난이도·시작 단추를 가리지 않게 */
+/* 보통·어려움 */
+.level { display: flex; padding: 0.2em; border-radius: 999px; background: rgba(46,24,8,0.92); border: 2px solid rgba(255,207,74,0.5); }
+.level button { min-width: 6.4em; min-height: 44px; border-radius: 999px; color: #e8d6b8; font-weight: 800; }
+.level button.on { background: #ffcf4a; color: #4a2408; }
+.crown { display: inline-block; width: 1.15em; height: 0.85em; margin-right: 0.3em; vertical-align: -0.05em; background: currentColor; clip-path: polygon(0 15%, 26% 52%, 50% 0, 74% 52%, 100% 15%, 88% 100%, 12% 100%); }
+.node .crown { position: absolute; top: -0.75em; left: 50%; margin: 0 0 0 -0.8em; width: 1.6em; height: 1.1em; background: #ffcf4a; filter: drop-shadow(0 1px 0 #4a2408) drop-shadow(0 0 1px #4a2408); }
 
 /* 게임 중 */
 .iconbtn { position: absolute; left: 0.8em; bottom: 1em; width: 2.9em; height: 2.9em; border-radius: 50%; background: rgba(20,12,6,0.6); border: 2px solid rgba(255,207,74,0.5); color: #ffcf4a; font-weight: 900; font-size: 1em; }

@@ -1,7 +1,7 @@
 // 보석 광산 — 저장 읽기·고치기, 판 열림, 기록, 금화·도구·보물상자 (DOM 없음)
 import { STAGES } from './stages.js';
 export const SAVE_KEY = 'srgem.v1';     // 키 이름은 그대로, 안의 v가 저장 버전
-export const SAVE_VER = 2;
+export const SAVE_VER = 3;              // 3 = 어려움(hard)·왕관(crowns)
 export const SLOTS = 6;
 export const STAGE_COUNT = STAGES.length;
 export const NAME_MAX = 6;
@@ -11,17 +11,18 @@ export const TOOL_NAMES = { pick: '곡괭이', dyn: '다이너마이트', shake:
 export const PRICE = { pick: 30, dyn: 50, shake: 20 };
 export const STAR_COINS = 10;           // 별 1개당 금화
 export const CHEST_COINS = 50;          // 상자 1개당 금화(+ 도구 종류마다 1개)
+export const CROWN_COINS = 20;          // 어려움으로 깬 판마다 한 번
 export const START_TOOLS = 1;           // 처음 도구 종류마다 1개
 const COUNT_MAX = 9999;
 
 const zeroTools = () => ({ pick: 0, dyn: 0, shake: 0 });
-export function newPlayer(name) { return { name, stages: {}, chests: [], bought: zeroTools(), used: zeroTools() }; }
+export function newPlayer(name) { return { name, stages: {}, chests: [], bought: zeroTools(), used: zeroTools(), hard: false, crowns: [] }; }
 export function defaultSave() {
   return { v: SAVE_VER, sound: true, vib: true, last: -1, players: Array(SLOTS).fill(null) };
 }
 
 // raw(문자열 또는 null) → {save, readonly, backup, status}
-// status: 'new' | 'ok' | 'fixed' | 'migrated'(v1→v2) | 'broken' | 'newer'
+// status: 'new' | 'ok' | 'fixed' | 'migrated'(v1·v2→v3) | 'broken' | 'newer'
 export function loadSave(raw) {
   if (raw == null) return { save: defaultSave(), readonly: false, backup: false, status: 'new' };
   let obj;
@@ -29,7 +30,7 @@ export function loadSave(raw) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { save: defaultSave(), readonly: false, backup: true, status: 'broken' };
   // 버전 먼저: 더 새 버전이면 손대지 않음
   if (typeof obj.v === 'number' && obj.v > SAVE_VER) return { save: sanitize(obj, SAVE_VER).save, readonly: true, backup: false, status: 'newer' };
-  if (obj.v === 1) { const r = sanitize(obj, 1); return { save: r.save, readonly: false, backup: true, status: 'migrated' }; }
+  if (obj.v === 1 || obj.v === 2) { const r = sanitize(obj, obj.v); return { save: r.save, readonly: false, backup: true, status: 'migrated' }; }
   if (obj.v !== SAVE_VER) return { save: defaultSave(), readonly: false, backup: true, status: 'broken' };
   const r = sanitize(obj, SAVE_VER);
   return { save: r.save, readonly: false, backup: r.fixed, status: r.fixed ? 'fixed' : 'ok' };
@@ -56,7 +57,7 @@ function sanitize(obj, ver) {
   if (Object.keys(obj).some(k => !known.has(k))) bad();     // 모르는 칸은 버리므로 백업
   const ps = Array.isArray(obj.players) ? obj.players : (bad(), []);
   if (ps.length > SLOTS) bad();
-  const pkeys = ver === 1 ? ['name', 'stages'] : ['name', 'stages', 'chests', 'bought', 'used'];
+  const pkeys = ver === 1 ? ['name', 'stages'] : ver === 2 ? ['name', 'stages', 'chests', 'bought', 'used'] : ['name', 'stages', 'chests', 'bought', 'used', 'hard', 'crowns'];
   for (let i = 0; i < SLOTS; i++) {
     const p = ps[i];
     if (p == null) continue;
@@ -76,7 +77,7 @@ function sanitize(obj, ver) {
         pl.stages[n] = { stars: v.stars, best: v.best };
       }
     } else bad();
-    if (ver === SAVE_VER) {
+    if (ver >= 2) {
       // 상자: 0 이상 정수(지금 판 수보다 큰 것도 지킴), 중복 없이(중복으로 금화가 늘지 않게)
       if (Array.isArray(p.chests)) {
         const set = new Set();
@@ -85,6 +86,15 @@ function sanitize(obj, ver) {
       } else bad();
       pl.bought = cleanTools(p.bought, bad);
       pl.used = cleanTools(p.used, bad);
+    }
+    if (ver >= 3) {
+      if (typeof p.hard === 'boolean') pl.hard = p.hard; else bad();
+      // 왕관: 그 판을 깬 기록이 있을 때만, 중복 없이(중복으로 금화가 늘지 않게)
+      if (Array.isArray(p.crowns)) {
+        const set = new Set();
+        for (const c of p.crowns) { if (Number.isInteger(c) && pl.stages[c] && !set.has(c)) set.add(c); else bad(); }
+        pl.crowns = [...set].sort((a, b) => a - b);
+      } else bad();
     }
     s.players[i] = pl;
   }
@@ -135,21 +145,24 @@ export function totalStars(player) {
 export function clearedCount(player) { return player ? Object.keys(player.stages).length : 0; }
 
 // 판 성공 기록: 별·최고점은 각각 더 큰 값
-export function recordResult(save, p, n, stars, score) {
+// hard: 어려움으로 깼으면 왕관도(판마다 한 번)
+export function recordResult(save, p, n, stars, score, hard = false) {
   const pl = save.players[p];
   if (!pl || stars < 1) return { improved: false };
   const old = pl.stages[n];
   const now = { stars: Math.max(old ? old.stars : 0, stars), best: Math.max(old ? old.best : 0, score) };
   const improved = !old || now.stars !== old.stars || now.best !== old.best;
   pl.stages[n] = now;
-  return { improved, first: !old };
+  const crown = hard && !pl.crowns.includes(n);
+  if (crown) { pl.crowns.push(n); pl.crowns.sort((a, b) => a - b); }
+  return { improved, first: !old, crown, stars: now.stars - (old ? old.stars : 0) };      // stars: 새로 얻은 별 수(금화 표시)
 }
 
 // ---------- 금화·도구·보물상자 (금화와 개수는 저장하지 않고 계산) ----------
 export function coinsOf(p) {
   if (!p) return 0;
   const spent = TOOL_KINDS.reduce((a, k) => a + p.bought[k] * PRICE[k], 0);
-  return STAR_COINS * totalStars(p) + CHEST_COINS * p.chests.length - spent;   // 음수일 수 있음(화면은 0)
+  return STAR_COINS * totalStars(p) + CHEST_COINS * p.chests.length + CROWN_COINS * p.crowns.length - spent;   // 음수일 수 있음(화면은 0)
 }
 export function toolCount(p, k) {
   if (!p) return 0;

@@ -516,6 +516,7 @@ export class Game {
     g.textAlign = 'left';
     g.font = '700 12px Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif'; g.fillStyle = '#e8d6b8';
     g.fillText('목표', 24, 58);
+    if (st.hard) { g.fillStyle = '#ffcf4a'; g.font = '900 12px Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif'; g.fillText('어려움', 56, 58); }
     const rows = this.goalRows();
     let x = 24;
     for (const row of rows) {
@@ -557,7 +558,7 @@ export class Game {
     g.strokeStyle = '#ffcf4a'; g.lineWidth = 2; g.stroke();
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = '#ffcf4a'; g.font = '900 20px Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif';
-    g.fillText(`${this.stage.n}판`, W / 2, BY + CELL * 3.2);
+    g.fillText(`${this.stage.n}판${this.stage.hard ? ' · 어려움' : ''}`, W / 2, BY + CELL * 3.2);
     g.fillStyle = '#fff4dc'; g.font = '800 17px Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif';
     g.fillText(goalText(this.stage, this.st), W / 2, BY + CELL * 4.05);
     g.font = '600 13px Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif'; g.fillStyle = '#e8d6b8';

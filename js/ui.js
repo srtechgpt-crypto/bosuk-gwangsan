@@ -1,15 +1,15 @@
 // 보석 광산 — 화면 전환·입력·저장·루프
 import {
-  SAVE_KEY, SLOTS, STAGE_COUNT, CAVES, TOOL_KINDS, TOOL_NAMES, PRICE, CHEST_COINS, STAR_COINS,
+  SAVE_KEY, SLOTS, STAGE_COUNT, CAVES, TOOL_KINDS, TOOL_NAMES, PRICE, CHEST_COINS, STAR_COINS, CROWN_COINS,
   loadSave, applyOp, newPlayer, checkName, isUnlocked, nextStage, totalStars, clearedCount, recordResult,
   coinsOf, toolCount, readyChests, chestReady, openChest, buyTool, spendTool, caveOf,
 } from './core.js';
-import { STAGES, LAYERS, REGION } from './stages.js';
+import { stageFor, LAYERS, REGION } from './stages.js';
 import { Game, W, H, star } from './game.js';
 import { drawCave, drawCell, drawChest, drawTool, layerOf, clearCache, setSkin } from './render.js';
 import { initAudio, sfx, vibrate, setSound, setVibrate, startFileMusic, musicState, stopMusic, suspendAudio, resumeAudio } from './audio.js';
 
-export const VERSION = '1.54.0';
+export const VERSION = '1.55.0';
 
 const $ = (id) => document.getElementById(id);
 const stageEl = $('stage');
@@ -23,6 +23,7 @@ let save, readonly = false, saveFailed = false, lastRaw = null;
 let backedRaw = null;     // 읽을 때 백업까지 마친 원문(이 원문이 그대로면 다시 백업하지 않고 고친 내 기록 위에 적용)
 let pendingOps = [];
 function backupRaw(raw) {
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(SAVE_KEY + '.bak.') && localStorage.getItem(k) === raw) return true; } } catch { return false; }   // 같은 원문은 한 번만
   const key = `${SAVE_KEY}.bak.${Date.now()}.${Math.floor(Math.random() * 1e6)}`;
   try { localStorage.setItem(key, raw); return localStorage.getItem(key) === raw; } catch { return false; }
 }
@@ -79,13 +80,14 @@ function mutate(op, retry = false) {
     save = next; showSaveBar('읽기 전용이라 기록을 저장하지 않아요', false);
     return Promise.resolve('local');
   }
+  const keep = () => { if (retry) { pendingOps.push(op); showSaveBar($('saveMsg').textContent, true); } };
   const run = () => {
     const st = writeOnce(op);
-    if (st === 'fail' && retry) { pendingOps.push(op); showSaveBar($('saveMsg').textContent, true); }
+    if (st === 'fail') keep();
     return st;
   };
   // 여러 창이 함께 쓰는 잠금(크롬·삼성 인터넷 지원). 잠금이 없는 옛 브라우저만 바로 씀(읽기~쓰기가 한 번에 끝나는 짧은 틈만 남음)
-  if (navigator.locks && navigator.locks.request) return navigator.locks.request('srgem-save', run).catch(() => failBar('기록을 저장하지 못했어요'));
+  if (navigator.locks && navigator.locks.request) return navigator.locks.request('srgem-save', run).catch(() => { failBar('기록을 저장하지 못했어요'); keep(); return 'fail'; });
   return Promise.resolve(run());
 }
 function showSaveBar(msg, retry) {
@@ -98,6 +100,7 @@ $('btnSaveRetry').onclick = async () => {
   let ok = true;
   for (let i = 0; i < ops.length; i++) {
     const st = await mutate(ops[i]);
+    if (st === 'readonly' || st === 'local') { pendingOps = ops.slice(i).concat(pendingOps); ok = false; showSaveBar($('saveMsg').textContent, true); break; }       // 새 버전 기록이 있어 못 씀: 「저장했어요」라고 하지 않음
     if (st === 'fail') { pendingOps = ops.slice(i).concat(pendingOps); ok = false; showSaveBar('기록을 저장하지 못했어요', true); break; }
   }
   if (ok) { saveFailed = false; $('saveFail').hidden = true; toast('저장했어요'); refreshScreen(); }
@@ -168,7 +171,7 @@ function goTitle() {
   if (last) {
     $('contName').textContent = last.name;
     const n = nextStage(last);
-    $('contSub').textContent = readyChests(last).length ? '보물상자가 기다려요!' : last.stages[STAGE_COUNT] ? '보물 방까지 다 깼어요! 다시 해 볼까요' : `다음 ${n}판`;
+    $('contSub').textContent = readyChests(last).length ? '보물상자가 기다려요!' : last.stages[STAGE_COUNT] ? '보물 방까지 다 깼어요! 다시 해 볼까요' : `다음 ${n}판${last.hard ? ' · 어려움' : ''}`;
   }
   syncToggles();
   show('scrTitle');
@@ -328,7 +331,8 @@ function goMap(quiet = false, region = -1) {
     b.style.top = (pts[n - 1 - n0][1] * em) + 'px';   // px로(.node 글자 크기 1.05em 때문에 em이면 아래로 밀림)
     b.innerHTML = `<span>${n}</span>`;
     if (rec) { const s = document.createElement('i'); s.className = 'st'; s.textContent = '★'.repeat(rec.stars) + '☆'.repeat(3 - rec.stars); b.appendChild(s); }
-    b.setAttribute('aria-label', `${n}판` + (rec ? ` 별 ${rec.stars}개` : open ? ' 열림' : ' 잠김'));
+    if (p.crowns.includes(n)) { const k = document.createElement('i'); k.className = 'crown'; b.appendChild(k); }
+    b.setAttribute('aria-label', `${n}판` + (rec ? ` 별 ${rec.stars}개${p.crowns.includes(n) ? ' 왕관' : ''}` : open ? ' 열림' : ' 잠김'));
     b.onclick = () => { if (!open) { toast('앞 판을 먼저 깨요'); sfx('nope'); return; } sfx('tap'); startStage(n); };
     inner.appendChild(b);
   }
@@ -367,12 +371,37 @@ function goMap(quiet = false, region = -1) {
   if (hasPrev) hop('up', `▲ ${n0 - REGION + 1}~${n0}판`, mapRegion - 1);
   if (hasNext) hop('down', `▼ ${n1 + 1}~${Math.min(STAGE_COUNT, n1 + REGION)}판`, mapRegion + 1);
   curStage = nx;
+  syncLevel();
   $('btnPlayNext').textContent = p.stages[STAGE_COUNT] ? `▶ ${STAGE_COUNT}판 다시 하기` : `▶ ${nx}판 시작`;
   show('scrMap');
   if (moved && Math.floor((nx - 1) / REGION) !== mapRegion) $('mapScroll').scrollTop = nx > n1 ? total * em : 0;
   else placeMapScroll();
   if (!quiet && readyChests(p).length) later(() => { if (mode === 'map') toast('열 수 있는 보물상자가 있어요!'); });
 }
+// 보통·어려움 고르기(사람마다 기억)
+let pick = null;       // 저장이 끝나기 전의 마지막 고름 {c, hard}: 바로 시작하거나 다시 눌러도 마지막 고름대로
+const isHard = () => (pick && pick.c === cur ? pick.hard : !!(player() && player().hard));
+function syncLevel() {
+  const h = isHard();
+  for (const [id, on] of [['lvEasy', !h], ['lvHard', h]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', String(on)); }
+}
+function setLevel(hard) {
+  initAudio();
+  const c = cur;
+  if (!save.players[c] || isHard() === hard) return;
+  const my = pick = { c, hard }; syncLevel();
+  mutate((s) => { if (!s.players[c]) return false; s.players[c].hard = hard; }).then((st) => {
+    if (pick !== my) return;            // 그새 다시 골랐으면 마지막 것이 알림
+    pick = null;
+    if (mode !== 'map' || cur !== c) return;
+    syncLevel();
+    if (!isOk(st)) { sfx('nope'); return; }
+    sfx('tap');
+    toast(hard ? `이동이 줄어요. 깨면 왕관과 금화 ${CROWN_COINS}개!` : '보통으로 바꿨어요');
+  });
+}
+$('lvEasy').onclick = () => setLevel(false);
+$('lvHard').onclick = () => setLevel(true);
 $('btnShop').onclick = () => { sfx('tap'); goShop(); };
 
 // ---------- 보물상자 ----------
@@ -462,7 +491,7 @@ function renderShop() {
     row.appendChild(buy);
     box.appendChild(row);
   }
-  $('shopHelp').textContent = `별 1개마다 금화 ${STAR_COINS}개, 보물상자에서 ${CHEST_COINS}개를 받아요`;
+  $('shopHelp').textContent = `별 1개 ${STAR_COINS}개 · 어려움 왕관 ${CROWN_COINS}개 · 보물상자 ${CHEST_COINS}개`;
 }
 $('btnShopClose').onclick = () => { sfx('tap'); goMap(true); };
 function placeMapScroll() {
@@ -480,7 +509,7 @@ function stageMusic(resume) { startFileMusic(`assets/music${layerOf(curStage) + 
 function startStage(n) {
   initAudio();
   curStage = n;
-  const stage = STAGES[n - 1];
+  const stage = stageFor(n, isHard());
   const seed = (Date.now() ^ (n * 2654435761)) >>> 0;
   const c = cur;
   const g = new Game(stage, seed, {
@@ -507,21 +536,21 @@ function onResult(r) {
   mode = 'result';
   stopMusic();
   for (const el of document.querySelectorAll('.minerpic')) el.hidden = !game.look;
-  const n = curStage;
+  const n = curStage, hard = !!game.stage.hard;
   if (r.win) {
     const c = cur;
-    const before = save.players[c] ? (save.players[c].stages[n] || { stars: 0 }).stars : 0;
-    let rr = { improved: false, first: false };
-    $('clearTitle').textContent = `${n}판 성공!`;
+    let rr = { improved: false, first: false, crown: false, stars: 0 };
+    $('clearTitle').textContent = `${n}판 성공!`; $('clearCrown').hidden = true;
     $('clearScore').textContent = `점수 ${r.score.toLocaleString()}`;
     $('clearNew').hidden = true; $('clearCoins').hidden = true; $('clearChest').hidden = true;
     $('btnChestNow').hidden = true;
     $('btnNext').hidden = true;
-    mutate((s) => { rr = recordResult(s, c, n, r.stars, r.score); }, true).then(() => {
+    mutate((s) => { rr = recordResult(s, c, n, r.stars, r.score, hard); }, true).then(() => {
       if (mode !== 'result') return;
       const p = player();
       $('clearNew').hidden = !(rr.improved && !rr.first);
-      const gain = Math.max(0, r.stars - before) * STAR_COINS;
+      const gain = rr.stars * STAR_COINS + (rr.crown ? CROWN_COINS : 0);
+      $('clearCrown').hidden = !rr.crown;
       if (gain) { $('clearCoins').querySelector('b').textContent = `+${gain}`; $('clearCoins').hidden = false; }
       const chestNow = n % 5 === 0 && chestReady(p, caveOf(n));
       $('clearChest').hidden = !chestNow;

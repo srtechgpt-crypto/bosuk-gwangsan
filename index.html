@@ -61,7 +61,10 @@
       <button id="btnShop" class="mini shopbtn">도구 가게</button>
     </header>
     <div id="mapScroll" class="mapscroll"><div id="mapInner" class="mapinner"></div></div>
-    <footer class="mapfoot"><button id="btnPlayNext" class="big">▶ 1판 시작</button></footer>
+    <footer class="mapfoot">
+      <div class="level" role="group" aria-label="난이도"><button id="lvEasy">보통</button><button id="lvHard"><i class="crown"></i>어려움</button></div>
+      <button id="btnPlayNext" class="big">▶ 1판 시작</button>
+    </footer>
   </section>
 
   <!-- 잠깐 멈춤 -->
@@ -82,6 +85,7 @@
     <div class="stars" id="clearStars"><i></i><i></i><i></i></div>
     <p class="sub" id="clearScore"></p>
     <p class="sub hl" id="clearNew" hidden>새 최고 기록!</p>
+    <p class="sub gain" id="clearCrown" hidden><i class="crown"></i> 어려움 왕관을 받았어요!</p>
     <p class="sub gain" id="clearCoins" hidden><i class="coin"></i> 금화 <b>+0</b></p>
     <p class="sub hl" id="clearChest" hidden>이 동굴을 다 깼어요! 보물상자가 생겼어요</p>
     <button id="btnChestNow" class="big" hidden>보물상자 열기 ▶</button>
