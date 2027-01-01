@@ -9,7 +9,7 @@ import { Game, W, H, star } from './game.js';
 import { drawCave, drawCell, drawChest, drawTool, layerOf, clearCache, setSkin } from './render.js';
 import { initAudio, sfx, vibrate, setSound, setVibrate, startFileMusic, musicState, stopMusic, suspendAudio, resumeAudio } from './audio.js';
 
-export const VERSION = '1.55.0';
+export const VERSION = '1.55.1';
 
 const $ = (id) => document.getElementById(id);
 const stageEl = $('stage');
@@ -95,14 +95,17 @@ function showSaveBar(msg, retry) {
   $('btnSaveRetry').hidden = !retry;
   $('saveFail').hidden = false;
 }
+let retrying = false;      // 밀린 저장을 다시 하는 중(끝날 때까지 새로고침 안 함)
 $('btnSaveRetry').onclick = async () => {
-  const ops = pendingOps; pendingOps = [];
+  if (retrying) return;
+  const ops = pendingOps; pendingOps = []; retrying = true;
   let ok = true;
   for (let i = 0; i < ops.length; i++) {
     const st = await mutate(ops[i]);
     if (st === 'readonly' || st === 'local') { pendingOps = ops.slice(i).concat(pendingOps); ok = false; showSaveBar($('saveMsg').textContent, true); break; }       // 새 버전 기록이 있어 못 씀: 「저장했어요」라고 하지 않음
     if (st === 'fail') { pendingOps = ops.slice(i).concat(pendingOps); ok = false; showSaveBar('기록을 저장하지 못했어요', true); break; }
   }
+  retrying = false;
   if (ok) { saveFailed = false; $('saveFail').hidden = true; toast('저장했어요'); refreshScreen(); }
 };
 // 다른 창에서 저장하면 내 화면 기록도 새로 고침(쓰지는 않음)
@@ -159,19 +162,28 @@ let nameFor = -1;      // 이름을 적는 칸
 function player() { return cur >= 0 ? save.players[cur] : null; }
 
 // ---------- 첫 화면 ----------
-let waitingWorker = null;
+let waitingWorker = null, wantReload = false;
+const settled = () => !pick && !retrying && !saveFailed && !pendingOps.length;      // 저장 중이거나 못 한 저장이 있으면 새 버전으로 바꾸기를 미룸
+function tryUpdate() {
+  if (mode !== 'title' || !settled()) return;
+  if (waitingWorker) { waitingWorker.postMessage('skip'); waitingWorker = null; }   // → controllerchange → 새로고침
+  if (wantReload) { wantReload = false; location.reload(); }
+}
 function goTitle() {
-  if (waitingWorker && !saveFailed && !pendingOps.length) { waitingWorker.postMessage('skip'); waitingWorker = null; }   // controllerchange → 새로고침(못 한 저장이 있으면 미룸)
   mode = 'title'; game = null;
+  tryUpdate();
   stopMusic();
   const last = save.last >= 0 ? save.players[save.last] : null;
+  cur = last ? save.last : -1;          // 난이도 단추와 이어하기는 늘 같은 사람
+  $('titleLevel').hidden = !last;
   $('btnContinue').hidden = !last;
   $('btnOther').hidden = !last;
   $('btnStart').hidden = !!last;
   if (last) {
     $('contName').textContent = last.name;
     const n = nextStage(last);
-    $('contSub').textContent = readyChests(last).length ? '보물상자가 기다려요!' : last.stages[STAGE_COUNT] ? '보물 방까지 다 깼어요! 다시 해 볼까요' : `다음 ${n}판${last.hard ? ' · 어려움' : ''}`;
+    $('contSub').textContent = readyChests(last).length ? '보물상자가 기다려요!' : last.stages[STAGE_COUNT] ? '보물 방까지 다 깼어요! 다시 해 볼까요' : `다음 ${n}판${isHard() ? ' · 어려움' : ''}`;
+    syncLevel();
   }
   syncToggles();
   show('scrTitle');
@@ -383,25 +395,27 @@ let pick = null;       // 저장이 끝나기 전의 마지막 고름 {c, hard}:
 const isHard = () => (pick && pick.c === cur ? pick.hard : !!(player() && player().hard));
 function syncLevel() {
   const h = isHard();
-  for (const [id, on] of [['lvEasy', !h], ['lvHard', h]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', String(on)); }
+  for (const [id, on] of [['lvEasy', !h], ['lvHard', h], ['tlEasy', !h], ['tlHard', h]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', String(on)); }
 }
 function setLevel(hard) {
   initAudio();
   const c = cur;
   if (!save.players[c] || isHard() === hard) return;
-  const my = pick = { c, hard }; syncLevel();
+  const my = pick = { c, hard };
+  if (mode === 'title') goTitle(); else syncLevel();
   mutate((s) => { if (!s.players[c]) return false; s.players[c].hard = hard; }).then((st) => {
     if (pick !== my) return;            // 그새 다시 골랐으면 마지막 것이 알림
     pick = null;
-    if (mode !== 'map' || cur !== c) return;
+    if (mode === 'title') goTitle();     // 글자 맞추기 + 미뤄 둔 새 버전 받기
+    if ((mode !== 'map' && mode !== 'title') || cur !== c) return;
     syncLevel();
     if (!isOk(st)) { sfx('nope'); return; }
     sfx('tap');
     toast(hard ? `이동이 줄어요. 깨면 왕관과 금화 ${CROWN_COINS}개!` : '보통으로 바꿨어요');
   });
 }
-$('lvEasy').onclick = () => setLevel(false);
-$('lvHard').onclick = () => setLevel(true);
+for (const id of ['lvEasy', 'tlEasy']) $(id).onclick = () => setLevel(false);
+for (const id of ['lvHard', 'tlHard']) $(id).onclick = () => setLevel(true);
 $('btnShop').onclick = () => { sfx('tap'); goShop(); };
 
 // ---------- 보물상자 ----------
@@ -692,7 +706,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     // 새 버전이 받아졌으면: 지금 첫 화면이면 바로, 아니면 다음에 첫 화면으로 올 때 새로고침
     const ready = (w) => {
       if (!navigator.serviceWorker.controller) return;          // 맨 처음 설치
-      if (mode === 'title' && !saveFailed && !pendingOps.length) w.postMessage('skip'); else waitingWorker = w;
+      waitingWorker = w; tryUpdate();
     };
     const watch = (w) => { if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') ready(w); }); };
     // 이 코드가 돌기 전에 이미 받는 중이거나 다 받은 것도 놓치지 않음(그림을 옮겨 써서 설치가 빨라짐)
@@ -701,7 +715,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     reg.addEventListener('updatefound', () => watch(reg.installing));
   }).catch(() => { /* 오프라인 저장 실패해도 게임은 됨 */ });
   let reloaded = !navigator.serviceWorker.controller;      // 맨 처음 설치면 새로고침할 필요 없음
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && mode === 'title') { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; wantReload = true; tryUpdate(); } });
 }
 
 // 시험용 창구 (자동 시험에서만 씀)

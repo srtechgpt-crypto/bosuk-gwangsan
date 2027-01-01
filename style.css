@@ -52,7 +52,7 @@ h2.pop { font-size: 2.3em; animation: pop .5s cubic-bezier(.2,1.6,.4,1); }
 .logo .l1 { font-size: 2.3em; font-weight: 900; color: #fff4dc; text-shadow: 0 0.08em 0 #6b3d12, 0 0.18em 0.3em rgba(0,0,0,0.5); letter-spacing: 0.3em; margin-right: -0.3em; }
 .logo .l2 { font-size: 4em; font-weight: 900; color: #ffcf4a; text-shadow: 0 0.05em 0 #c9771c, 0 0.1em 0 #6b3d12, 0 0.2em 0.4em rgba(0,0,0,0.6); letter-spacing: -0.03em; }
 .tag { margin: 0; color: #f3dcb4; font-weight: 700; }
-.titlegap { height: 9em; }
+.titlegap { height: 7.6em; }
 
 .big {
   min-width: 11em; padding: 0.7em 1.6em; border-radius: 999px; font-size: 1.3em; font-weight: 900;
@@ -119,6 +119,9 @@ input#nameInput {
 .level { display: flex; padding: 0.2em; border-radius: 999px; background: rgba(46,24,8,0.92); border: 2px solid rgba(255,207,74,0.5); }
 .level button { min-width: 6.4em; min-height: 44px; border-radius: 999px; color: #e8d6b8; font-weight: 800; }
 .level button.on { background: #ffcf4a; color: #4a2408; }
+#scrTitle:not([hidden]) ~ .toast { bottom: 3.5em; }
+#btnOther { margin-top: -0.6em; }
+#titleLevel button { min-height: 2.75em; }     /* 첫 화면: 단추들 아래, 모서리 단추 위 */
 .crown { display: inline-block; width: 1.15em; height: 0.85em; margin-right: 0.3em; vertical-align: -0.05em; background: currentColor; clip-path: polygon(0 15%, 26% 52%, 50% 0, 74% 52%, 100% 15%, 88% 100%, 12% 100%); }
 .node .crown { position: absolute; top: -0.75em; left: 50%; margin: 0 0 0 -0.8em; width: 1.6em; height: 1.1em; background: #ffcf4a; filter: drop-shadow(0 1px 0 #4a2408) drop-shadow(0 0 1px #4a2408); }
 
